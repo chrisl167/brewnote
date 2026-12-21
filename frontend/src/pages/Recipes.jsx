@@ -1,0 +1,149 @@
+import { useEffect, useState } from 'react';
+import { api, fmtSeconds } from '../api';
+
+const blank = {
+  name: '', bean_id: '', grind_setting: '', water_temp: '', dose_g: 15, water_g: 225,
+  bloom_g: 45, bloom_s: 30, target_seconds: 135, pour_steps: '', notes: '',
+};
+
+export default function Recipes({ version }) {
+  const [rows, setRows] = useState(null);
+  const [beans, setBeans] = useState([]);
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState(blank);
+  const [err, setErr] = useState('');
+
+  const load = () => api('/recipes').then(setRows).catch((e) => setErr(e.message));
+  useEffect(() => {
+    load();
+    api('/beans').then(setBeans).catch(() => {});
+  }, [version]);
+
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+
+  async function save() {
+    if (!f.name.trim()) return setErr('配方得起个名');
+    const body = {
+      ...f,
+      bean_id: f.bean_id === '' ? null : Number(f.bean_id),
+      water_temp: f.water_temp === '' ? null : Number(f.water_temp),
+      dose_g: f.dose_g === '' ? null : Number(f.dose_g),
+      water_g: f.water_g === '' ? null : Number(f.water_g),
+      bloom_g: f.bloom_g === '' ? null : Number(f.bloom_g),
+      bloom_s: f.bloom_s === '' ? null : Number(f.bloom_s),
+      target_seconds: f.target_seconds === '' ? null : Number(f.target_seconds),
+    };
+    if (f.id) await api(`/recipes/${f.id}`, { method: 'PATCH', body });
+    else await api('/recipes', { method: 'POST', body });
+    setF(blank);
+    setOpen(false);
+    setErr('');
+    load();
+  }
+
+  async function remove(id) {
+    if (!confirm('删掉这个配方？')) return;
+    await api(`/recipes/${id}`, { method: 'DELETE' });
+    load();
+  }
+
+  return (
+    <>
+      <div className="row between" style={{ marginTop: 8 }}>
+        <h2 className="section" style={{ margin: '18px 4px 10px' }}>配方库 {rows ? `· ${rows.length}` : ''}</h2>
+        <button className="small" onClick={() => { setF(blank); setOpen(!open); }}>+ 加配方</button>
+      </div>
+
+      {open && (
+        <div className="card">
+          <div className="field">
+            <label>配方名 *</label>
+            <input type="text" placeholder="山姆耶加 · 热冲" value={f.name} onChange={set('name')} />
+          </div>
+          <div className="grid2">
+            <div className="field">
+              <label>绑定豆子</label>
+              <select value={f.bean_id} onChange={set('bean_id')}>
+                <option value="">不绑定</option>
+                {beans.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label>刻度</label>
+              <input type="text" placeholder="70 格" value={f.grind_setting} onChange={set('grind_setting')} />
+            </div>
+            <div className="field">
+              <label>水温 ℃</label>
+              <input type="number" step="0.5" value={f.water_temp} onChange={set('water_temp')} />
+            </div>
+            <div className="field">
+              <label>目标时长 s</label>
+              <input type="number" value={f.target_seconds} onChange={set('target_seconds')} />
+            </div>
+            <div className="field">
+              <label>粉 g</label>
+              <input type="number" step="0.1" value={f.dose_g} onChange={set('dose_g')} />
+            </div>
+            <div className="field">
+              <label>水 g</label>
+              <input type="number" value={f.water_g} onChange={set('water_g')} />
+            </div>
+            <div className="field">
+              <label>闷蒸 g</label>
+              <input type="number" value={f.bloom_g} onChange={set('bloom_g')} />
+            </div>
+            <div className="field">
+              <label>闷蒸 s</label>
+              <input type="number" value={f.bloom_s} onChange={set('bloom_s')} />
+            </div>
+          </div>
+          <div className="field">
+            <label>分段（一行一段）</label>
+            <textarea
+              placeholder={'0\'00"-0\'15" 注到 45g\n0\'30"-1\'05" 画圈到 120g\n1\'15"-1\'40" 中心到 225g'}
+              value={f.pour_steps}
+              onChange={set('pour_steps')}
+            />
+          </div>
+          <div className="field">
+            <label>备注</label>
+            <textarea placeholder="老豆补偿：水温 +1℃，往细 3 格" value={f.notes} onChange={set('notes')} />
+          </div>
+          {err && <p style={{ color: 'var(--warn)', fontSize: 13 }}>{err}</p>}
+          <button style={{ width: '100%' }} onClick={save}>保存</button>
+        </div>
+      )}
+
+      {!rows ? (
+        <p className="empty">加载中…</p>
+      ) : rows.length === 0 ? (
+        <p className="empty">还没有配方。把常冲的那套存下来，下次记一杯就能一键带入。</p>
+      ) : (
+        rows.map((r) => (
+          <div className="card tight" key={r.id}>
+            <div className="row between">
+              <div>
+                <div className="strong">{r.name}</div>
+                <div className="tiny">
+                  {[r.bean_name, r.grind_setting, r.water_temp ? `${r.water_temp}℃` : null,
+                    r.dose_g ? `${r.dose_g}g/${r.water_g}g` : null,
+                    r.target_seconds ? fmtSeconds(r.target_seconds) : null].filter(Boolean).join(' · ') || '—'}
+                </div>
+              </div>
+            </div>
+            {r.pour_steps && (
+              <pre className="tiny" style={{ whiteSpace: 'pre-wrap', margin: '8px 0 0', fontFamily: 'inherit' }}>
+                {r.pour_steps}
+              </pre>
+            )}
+            {r.notes && <p className="tiny" style={{ margin: '6px 0 0' }}>{r.notes}</p>}
+            <div className="row" style={{ marginTop: 8 }}>
+              <button className="small ghost" onClick={() => { setF({ ...r, bean_id: r.bean_id ?? '' }); setOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>编辑</button>
+              <button className="small ghost" onClick={() => remove(r.id)}>删除</button>
+            </div>
+          </div>
+        ))
+      )}
+    </>
+  );
+}

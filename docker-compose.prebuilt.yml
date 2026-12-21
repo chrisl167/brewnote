@@ -1,0 +1,7 @@
+# 覆盖文件：设备内存小（< 2G）、构建前端会 OOM 时用这个。
+# 用法：docker compose -f docker-compose.yml -f docker-compose.prebuilt.yml up -d --build
+services:
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prebuilt

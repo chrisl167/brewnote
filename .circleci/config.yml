@@ -1,0 +1,91 @@
+version: 2.1
+
+# ─────────────────────────────────────────────────────────────────────
+# 这套配置是给「家用宽带、无公网 IP、服务器拉不动 Docker Hub」
+# 的实际环境改写的，不是教科书上的标准流水线。
+#
+# 为什么不用「推镜像 + SSH 部署」那一套：
+#   1. 服务器是二级路由，WAN 口拿的是内网地址（192.168.31.x），
+#      外网根本没有可连的入口，CircleCI 的 ssh 一步必然超时。
+#   2. 这台机器访问 registry-1.docker.io 会 8 秒超时，
+#      就算镜像推上去了，服务器也 docker compose pull 不下来。
+#
+# 所以职责这样切：
+#   CircleCI  →  只当「守门员」：代码推上来后验证能不能装依赖、能不能构建。
+#                构建挂了立刻在 GitHub 上标红，不会把坏代码带到线上。
+#   服务器     →  自己当「部署者」：auto-deploy.sh 每分钟比对远端提交，
+#                有新提交就 git pull + docker compose build + up -d。
+#
+# 好处：不需要公网 IP，不需要镜像仓库，不需要把 SSH 暴露到公网。
+# 代价：上线延迟最多 1 分钟（轮询周期）。
+# ─────────────────────────────────────────────────────────────────────
+
+jobs:
+  # 后端：装依赖 + 逐个文件语法检查
+  verify-backend:
+    docker:
+      - image: cimg/node:22.11
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - v1-backend-{{ checksum "backend/package-lock.json" }}
+      - run:
+          name: 安装后端依赖
+          command: cd backend && npm ci --no-audit --no-fund
+      - save_cache:
+          key: v1-backend-{{ checksum "backend/package-lock.json" }}
+          paths:
+            - backend/node_modules
+      - run:
+          name: 逐个文件语法检查
+          command: |
+            cd backend
+            fail=0
+            for f in $(find src -name '*.js'); do
+              node --check "$f" || fail=1
+            done
+            exit $fail
+      - run:
+          name: 检查原生模块能正常加载（better-sqlite3 是 C++ 扩展，最容易挂）
+          command: |
+            cd backend
+            node -e "const D=require('better-sqlite3'); new D(':memory:'); console.log('better-sqlite3 OK')"
+
+  # 前端：装依赖 + 真实构建一遍
+  verify-frontend:
+    docker:
+      - image: cimg/node:22.11
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - v1-frontend-{{ checksum "frontend/package-lock.json" }}
+      - run:
+          name: 安装前端依赖
+          command: cd frontend && npm ci --no-audit --no-fund
+      - save_cache:
+          key: v1-frontend-{{ checksum "frontend/package-lock.json" }}
+          paths:
+            - frontend/node_modules
+      - run:
+          name: Vite 构建
+          command: cd frontend && npm run build
+      - store_artifacts:
+          path: frontend/dist
+          destination: frontend-dist
+      - run:
+          name: 提醒同步 dist
+          command: |
+            if git diff --quiet -- frontend/dist 2>/dev/null; then
+              echo "dist 与仓库内一致，无需处理"
+            elif git ls-files --error-unmatch frontend/dist >/dev/null 2>&1; then
+              echo "警告：本次构建产物与仓库里的 dist 不同步。"
+              echo "服务器用的是仓库里的 dist，请本地 npm run build 后一并提交。"
+            fi
+
+workflows:
+  verify:
+    jobs:
+      - verify-backend
+      - verify-frontend

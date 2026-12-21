@@ -1,0 +1,9 @@
+# 备用覆盖文件：让隧道跟着容器一起跑（你现在宿主机已有常驻那条，一般用不到）
+# 用法：docker compose -f docker-compose.yml -f docker-compose.tunnel.yml up -d
+services:
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    depends_on:
+      - web
+    command: tunnel --no-autoupdate run --token ${CF_TUNNEL_TOKEN:?请设置 CF_TUNNEL_TOKEN}

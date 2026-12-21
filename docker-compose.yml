@@ -1,0 +1,31 @@
+# BrewNote · 正式编排（iStoreOS 192.168.31.242 实测环境）
+#
+# 架构：
+#   Cloudflare 边缘 → 命名隧道 → 宿主机 cloudflared（常驻）
+#                              → 127.0.0.1:8899 → web(nginx) → api(express + sqlite)
+#
+# 容器不对外开放任何端口，只绑 127.0.0.1，公网进不来，只有本机 cloudflared 能访问。
+
+services:
+  api:
+    build: ./backend
+    image: brewnote-api:local
+    restart: unless-stopped
+    environment:
+      APP_PASSWORD: ${APP_PASSWORD:?请在 .env 里设置 APP_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 里设置 JWT_SECRET}
+      DATA_DIR: /app/data
+      TZ: Asia/Shanghai
+    volumes:
+      - ${DATA_PATH:-./data}:/app/data
+    expose:
+      - "8080"
+
+  web:
+    build: ./frontend
+    image: brewnote-web:local
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:${HOST_PORT:-8899}:80"

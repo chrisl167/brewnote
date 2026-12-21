@@ -1,0 +1,15 @@
+node_modules/
+data/
+.env
+*.log
+.DS_Store
+
+# 注意：dist/ 故意没有忽略。
+# 这台服务器是 musl libc，前端 npm 安装会报 SSL 握手错误，没法在本机构建。
+# 所以 dist 作为产物提交进仓库，服务器直接用 Dockerfile.prebuilt 打包它。
+# 改前端代码后，记得在本地跑一次 npm run build 再提交。
+!frontend/dist/
+
+# 本机构建缓存
+backend/node_modules/
+frontend/node_modules/

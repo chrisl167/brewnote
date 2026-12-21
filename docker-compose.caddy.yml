@@ -1,0 +1,42 @@
+services:
+  api:
+    image: ${REGISTRY:-brewnote}/api:${TAG:-latest}
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      APP_PASSWORD: ${APP_PASSWORD:?请在 .env 里设置 APP_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 里设置 JWT_SECRET}
+      DATA_DIR: /app/data
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data:/app/data
+    expose:
+      - "8080"
+
+  web:
+    image: ${REGISTRY:-brewnote}/web:${TAG:-latest}
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    expose:
+      - "80"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?请在 .env 里设置 DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
