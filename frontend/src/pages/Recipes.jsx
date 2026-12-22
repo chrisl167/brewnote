@@ -172,7 +172,7 @@ export default function Recipes({ version }) {
               </pre>
             )}
             {r.notes && <p className="tiny" style={{ margin: '6px 0 0' }}>{r.notes}</p>}
-            <PhotoThumb src={r.photo_path} alt="配方图" />
+            <PhotoThumb src={r.photo_path} alt="配方图" full />
             <div className="row" style={{ marginTop: 8 }}>
               <button className="small ghost" onClick={() => { setF({ ...r, bean_id: r.bean_id ?? '' }); setOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>编辑</button>
               <button className="small ghost" onClick={() => remove(r.id)}>删除</button>

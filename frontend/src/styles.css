@@ -144,6 +144,10 @@ button:disabled { opacity: 0.5; }
   background: rgba(30, 20, 12, 0.52); padding: 5px 9px; border-radius: 999px;
   backdrop-filter: blur(4px);
 }
+/* 配方卡这类信息图：按原比例完整显示，不裁切 */
+.photo-thumb--full img {
+  height: auto; object-fit: contain; background: #fdfbf7;
+}
 
 /* 大图查看层：可滚动，长图也能看全 */
 .lightbox {
