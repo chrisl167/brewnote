@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, fmtSeconds } from '../api';
+import PhotoThumb from '../components/PhotoThumb';
 
 function ScoreBars({ b }) {
   const items = [
@@ -28,19 +29,6 @@ function ScoreBars({ b }) {
 export default function Brews({ version, onCopy, onEdit }) {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
-  const [zoom, setZoom] = useState(null);
-
-  useEffect(() => {
-    if (!zoom) return;
-    const onKey = (e) => e.key === 'Escape' && setZoom(null);
-    window.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [zoom]);
 
   const load = () =>
     api('/brews')
@@ -104,11 +92,7 @@ export default function Brews({ version, onCopy, onEdit }) {
             </div>
           )}
 
-          {b.photo_path && (
-            <div className="photo-thumb" onClick={() => setZoom(b.photo_path)}>
-              <img src={b.photo_path} alt="粉床" loading="lazy" />
-            </div>
-          )}
+          <PhotoThumb src={b.photo_path} alt="粉床" />
 
           <div className="row" style={{ marginTop: 10 }}>
             <button className="small ghost" onClick={() => onCopy(b)}>照这杯再来</button>
@@ -117,15 +101,6 @@ export default function Brews({ version, onCopy, onEdit }) {
           </div>
         </div>
       ))}
-
-      {zoom && (
-        <div className="lightbox" onClick={() => setZoom(null)}>
-          <button className="lightbox-close" onClick={() => setZoom(null)} aria-label="关闭">
-            ×
-          </button>
-          <img src={zoom} alt="放大查看" onClick={(e) => e.stopPropagation()} />
-        </div>
-      )}
     </>
   );
 }

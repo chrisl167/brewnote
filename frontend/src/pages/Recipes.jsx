@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { api, fmtSeconds } from '../api';
+import { api, uploadPhoto, fmtSeconds } from '../api';
+import PhotoThumb from '../components/PhotoThumb';
 
 const blank = {
   name: '', bean_id: '', grind_setting: '', water_temp: '', dose_g: 15, water_g: 225,
-  bloom_g: 45, bloom_s: 30, target_seconds: 135, pour_steps: '', notes: '',
+  bloom_g: 45, bloom_s: 30, target_seconds: 135, pour_steps: '', notes: '', photo_path: '',
 };
 
 export default function Recipes({ version }) {
@@ -12,6 +13,7 @@ export default function Recipes({ version }) {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(blank);
   const [err, setErr] = useState('');
+  const [uploading, setUploading] = useState(false);
 
   const load = () => api('/recipes').then(setRows).catch((e) => setErr(e.message));
   useEffect(() => {
@@ -39,6 +41,22 @@ export default function Recipes({ version }) {
     setOpen(false);
     setErr('');
     load();
+  }
+
+  async function pickPhoto(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const { path } = await uploadPhoto(file);
+      setF((prev) => ({ ...prev, photo_path: path }));
+      setErr('');
+    } catch (ex) {
+      setErr(ex.message);
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
   }
 
   async function remove(id) {
@@ -109,6 +127,23 @@ export default function Recipes({ version }) {
             <label>备注</label>
             <textarea placeholder="老豆补偿：水温 +1℃，往细 3 格" value={f.notes} onChange={set('notes')} />
           </div>
+          <div className="field">
+            <label>配方图（可选）</label>
+            <input type="file" accept="image/*" onChange={pickPhoto} />
+            {uploading && <p className="tiny" style={{ margin: '6px 0 0' }}>上传中…</p>}
+            {f.photo_path && (
+              <div style={{ marginTop: 8 }}>
+                <img className="photo" src={f.photo_path} alt="配方图" />
+                <button
+                  className="small ghost"
+                  style={{ marginTop: 6 }}
+                  onClick={() => setF({ ...f, photo_path: '' })}
+                >
+                  移除图片
+                </button>
+              </div>
+            )}
+          </div>
           {err && <p style={{ color: 'var(--warn)', fontSize: 13 }}>{err}</p>}
           <button style={{ width: '100%' }} onClick={save}>保存</button>
         </div>
@@ -137,6 +172,7 @@ export default function Recipes({ version }) {
               </pre>
             )}
             {r.notes && <p className="tiny" style={{ margin: '6px 0 0' }}>{r.notes}</p>}
+            <PhotoThumb src={r.photo_path} alt="配方图" />
             <div className="row" style={{ marginTop: 8 }}>
               <button className="small ghost" onClick={() => { setF({ ...r, bean_id: r.bean_id ?? '' }); setOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>编辑</button>
               <button className="small ghost" onClick={() => remove(r.id)}>删除</button>

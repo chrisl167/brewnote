@@ -70,4 +70,15 @@ CREATE INDEX IF NOT EXISTS idx_brews_time ON brews(brewed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_brews_bean ON brews(bean_id);
 `);
 
+// 轻量迁移：老库补齐新增列，避免重建表丢数据
+function ensureColumn(table, column, definition) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!cols.includes(column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+ensureColumn('recipes', 'photo_path', 'TEXT');
+ensureColumn('beans', 'photo_path', 'TEXT');
+
 module.exports = { db, DATA_DIR };

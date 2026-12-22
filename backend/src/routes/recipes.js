@@ -5,7 +5,7 @@ const router = express.Router();
 
 const FIELDS = [
   'name', 'bean_id', 'grind_setting', 'water_temp', 'dose_g', 'water_g',
-  'bloom_g', 'bloom_s', 'target_seconds', 'pour_steps', 'notes',
+  'bloom_g', 'bloom_s', 'target_seconds', 'pour_steps', 'notes', 'photo_path',
 ];
 
 function serialize(body) {
