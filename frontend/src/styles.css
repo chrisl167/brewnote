@@ -169,6 +169,49 @@ button:disabled { opacity: 0.5; }
   backdrop-filter: blur(6px);
 }
 
+/* 多图左右翻 */
+.lightbox-nav {
+  position: fixed; top: 50%; transform: translateY(-50%); z-index: 1000;
+  width: 40px; height: 62px; border: none; cursor: pointer;
+  background: rgba(255, 255, 255, 0.14); color: #fff;
+  font-size: 28px; line-height: 1; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(6px);
+}
+.lightbox-nav.prev { left: 8px; }
+.lightbox-nav.next { right: 8px; }
+.lightbox-count {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px; z-index: 1000;
+  font-size: 12px; color: #fff; background: rgba(255, 255, 255, 0.16);
+  padding: 5px 12px; border-radius: 999px; backdrop-filter: blur(6px);
+}
+
+/* 九宫格式小缩略图墙：平时小方块，点开才看大图 */
+.photo-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 6px; margin-top: 10px;
+}
+.photo-grid button {
+  padding: 0; border: none; background: var(--line);
+  border-radius: 9px; overflow: hidden; cursor: zoom-in; display: block;
+}
+.photo-grid img {
+  width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block;
+}
+/* 表单里的可删除小格 */
+.photo-pick { position: relative; }
+.photo-pick img {
+  width: 100%; aspect-ratio: 1 / 1; object-fit: cover;
+  display: block; border-radius: 9px; background: var(--line);
+}
+.photo-pick .x {
+  position: absolute; top: 4px; right: 4px;
+  width: 22px; height: 22px; border-radius: 50%; border: none;
+  background: rgba(20, 14, 10, 0.58); color: #fff;
+  font-size: 14px; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+
 .empty { text-align: center; color: var(--sub); padding: 44px 0; font-size: 14px; }
 
 .toast {

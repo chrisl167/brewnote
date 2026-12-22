@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, uploadPhoto, fmtSeconds, parseSeconds, todayLocal } from '../api';
+import { api, uploadPhoto, fmtSeconds, parseSeconds, todayLocal, parsePhotos } from '../api';
 
 const SCORES = [
   { k: 'acidity', name: '酸' },
@@ -30,6 +30,7 @@ const blank = () => ({
   overall_note: '',
   next_change: '',
   photo_path: '',
+  photos: '[]',
 });
 
 export default function BrewForm({ initial, copy, onClose, onSaved }) {
@@ -49,8 +50,11 @@ export default function BrewForm({ initial, copy, onClose, onSaved }) {
   const [recipes, setRecipes] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [preview, setPreview] = useState(f.photo_path || '');
+  const [photoList, setPhotoList] = useState(() => (initial && !copy ? parsePhotos(initial) : []));
+  const [uploading, setUploading] = useState(false);
   const fileRef = useRef(null);
+
+  const MAX_PHOTOS = 9;
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
@@ -79,15 +83,24 @@ export default function BrewForm({ initial, copy, onClose, onSaved }) {
     }));
   }
 
-  async function pickPhoto(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setPreview(URL.createObjectURL(file));
+  async function addPhotos(e) {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    e.target.value = '';
+    setErr('');
+    setUploading(true);
     try {
-      const { path } = await uploadPhoto(file);
-      setF((p) => ({ ...p, photo_path: path }));
+      const added = [];
+      for (const file of files) {
+        if (photoList.length + added.length >= MAX_PHOTOS) break;
+        const { path } = await uploadPhoto(file);
+        added.push(path);
+      }
+      setPhotoList((prev) => [...prev, ...added].slice(0, MAX_PHOTOS));
     } catch (e2) {
       setErr(`照片上传失败：${e2.message}`);
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -115,7 +128,8 @@ export default function BrewForm({ initial, copy, onClose, onSaved }) {
         anchor_note: f.anchor_note,
         overall_note: f.overall_note,
         next_change: f.next_change,
-        photo_path: f.photo_path,
+        photo_path: photoList[0] || '',
+        photos: JSON.stringify(photoList),
       };
       if (initial?.id && !copy) await api(`/brews/${initial.id}`, { method: 'PATCH', body: payload });
       else await api('/brews', { method: 'POST', body: payload });
@@ -256,20 +270,52 @@ export default function BrewForm({ initial, copy, onClose, onSaved }) {
 
         <h2 className="section">粉床照片</h2>
         <div className="card">
-          <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={pickPhoto} />
-          {preview ? (
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            style={{ display: 'none' }}
+            onChange={addPhotos}
+          />
+          {photoList.length ? (
             <>
-              <img className="photo" src={preview} alt="粉床" />
-              <div className="row" style={{ marginTop: 10 }}>
-                <button className="small ghost" onClick={() => fileRef.current?.click()}>换一张</button>
-                <button className="small ghost" onClick={() => { setPreview(''); setF({ ...f, photo_path: '' }); }}>
-                  移除
-                </button>
+              <div className="photo-grid">
+                {photoList.map((src, i) => (
+                  <div className="photo-pick" key={`${src}-${i}`}>
+                    <img src={src} alt={`粉床 ${i + 1}`} />
+                    <button
+                      className="x"
+                      onClick={() => setPhotoList((l) => l.filter((_, j) => j !== i))}
+                      aria-label="移除这张"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
               </div>
+              <div className="row" style={{ marginTop: 10 }}>
+                <button
+                  className="small ghost"
+                  disabled={uploading || photoList.length >= MAX_PHOTOS}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  {uploading ? '上传中…' : '+ 再加'}
+                </button>
+                <button className="small ghost" onClick={() => setPhotoList([])}>全清</button>
+              </div>
+              <p className="tiny" style={{ margin: '8px 0 0' }}>
+                最多 {MAX_PHOTOS} 张，记录里排成小方块，点一下才看大图。
+              </p>
             </>
           ) : (
-            <button className="ghost" style={{ width: '100%', padding: 22, border: '1px dashed var(--line)', borderRadius: 12 }} onClick={() => fileRef.current?.click()}>
-              + 加一张俯视 / 侧视照片
+            <button
+              className="ghost"
+              style={{ width: '100%', padding: 22, border: '1px dashed var(--line)', borderRadius: 12 }}
+              disabled={uploading}
+              onClick={() => fileRef.current?.click()}
+            >
+              {uploading ? '上传中…' : '+ 加照片（可多选，最多 9 张）'}
             </button>
           )}
         </div>

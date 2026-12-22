@@ -32,6 +32,22 @@ export async function uploadPhoto(file) {
   return api('/uploads', { method: 'POST', body: fd, raw: true });
 }
 
+/** 把一条记录的 photos（JSON 字符串/数组）和旧的 photo_path 合成图片列表 */
+export function parsePhotos(row) {
+  let arr = [];
+  const raw = row?.photos;
+  if (raw) {
+    try {
+      const v = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (Array.isArray(v)) arr = v.filter(Boolean);
+    } catch {
+      arr = [];
+    }
+  }
+  if (!arr.length && row?.photo_path) arr = [row.photo_path];
+  return arr;
+}
+
 export const fmtSeconds = (s) => {
   if (s == null || s === '') return '—';
   const m = Math.floor(s / 60);

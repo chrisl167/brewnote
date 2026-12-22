@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api, fmtSeconds } from '../api';
-import PhotoThumb from '../components/PhotoThumb';
+import { api, fmtSeconds, parsePhotos } from '../api';
+import PhotoGrid from '../components/PhotoGrid';
 
 function ScoreBars({ b }) {
   const items = [
@@ -92,7 +92,7 @@ export default function Brews({ version, onCopy, onEdit }) {
             </div>
           )}
 
-          <PhotoThumb src={b.photo_path} alt="粉床" />
+          <PhotoGrid photos={parsePhotos(b)} alt="粉床" />
 
           <div className="row" style={{ marginTop: 10 }}>
             <button className="small ghost" onClick={() => onCopy(b)}>照这杯再来</button>

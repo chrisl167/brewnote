@@ -7,6 +7,7 @@ const FIELDS = [
   'bean_id', 'recipe_id', 'brewed_at', 'grind_setting', 'water_temp', 'dose_g', 'water_g',
   'bloom_g', 'bloom_s', 'actual_steps', 'withdraw_seconds', 'acidity', 'sweetness',
   'bitterness', 'astringency', 'aftertaste', 'anchor_note', 'overall_note', 'next_change', 'photo_path',
+  'photos',
 ];
 
 function serialize(body) {

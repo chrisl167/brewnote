@@ -80,5 +80,7 @@ function ensureColumn(table, column, definition) {
 
 ensureColumn('recipes', 'photo_path', 'TEXT');
 ensureColumn('beans', 'photo_path', 'TEXT');
+// 一杯可挂多张粉床照，存 JSON 数组字符串；photo_path 保留作首图兼容
+ensureColumn('brews', 'photos', 'TEXT');
 
 module.exports = { db, DATA_DIR };
