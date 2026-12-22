@@ -189,7 +189,7 @@ button:disabled { opacity: 0.5; }
 /* 九宫格式小缩略图墙：平时小方块，点开才看大图 */
 .photo-grid {
   display: grid; grid-template-columns: repeat(3, 1fr);
-  gap: 6px; margin-top: 10px;
+  gap: 6px; margin-top: 10px; max-width: 330px;
 }
 .photo-grid button {
   padding: 0; border: none; background: var(--line);
