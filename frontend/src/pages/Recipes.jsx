@@ -16,7 +16,17 @@ export default function Recipes({ version }) {
   const [err, setErr] = useState('');
   const [uploading, setUploading] = useState(false);
   const [guide, setGuide] = useState(null);
+  const [expanded, setExpanded] = useState(() => new Set());
   const dragId = useRef(null);
+
+  function toggleOpen(id) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   const load = () => api('/recipes').then(setRows).catch((e) => setErr(e.message));
   useEffect(() => {
@@ -197,27 +207,33 @@ export default function Recipes({ version }) {
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => { e.preventDefault(); dropOn(r.id); }}
           >
-            <div className="row between">
-              <div>
-                <div className="strong">
-                  <span className="rc-idx">{i + 1}</span>
-                  {r.name}
-                </div>
-                <div className="tiny">
-                  {[r.bean_name, r.grind_setting, r.water_temp ? `${r.water_temp}℃` : null,
-                    r.dose_g ? `${r.dose_g}g/${r.water_g}g` : null,
-                    r.target_seconds ? fmtSeconds(r.target_seconds) : null].filter(Boolean).join(' · ') || '—'}
-                </div>
-              </div>
+            <div className="rc-head">
+              <span className="rc-idx">{i + 1}</span>
+              <span className="rc-name">{r.name}</span>
             </div>
-            {r.pour_steps && (
-              <pre className="tiny" style={{ whiteSpace: 'pre-wrap', margin: '8px 0 0', fontFamily: 'inherit' }}>
-                {r.pour_steps}
-              </pre>
+            <div className="rc-sub">
+              {[r.bean_name, r.grind_setting, r.water_temp ? `${r.water_temp}℃` : null,
+                r.dose_g ? `${r.dose_g}g/${r.water_g}g` : null,
+                r.target_seconds ? fmtSeconds(r.target_seconds) : null].filter(Boolean).join(' · ') || '—'}
+            </div>
+
+            <PhotoThumb src={r.photo_path} alt="配方图" cover />
+
+            {(r.pour_steps || r.notes) && (
+              <>
+                <button className="rc-toggle" onClick={() => toggleOpen(r.id)}>
+                  {expanded.has(r.id) ? '收起详情 ˄' : '展开详情 ˅'}
+                </button>
+                {expanded.has(r.id) && (
+                  <div className="rc-detail">
+                    {r.pour_steps && <pre>{r.pour_steps}</pre>}
+                    {r.notes && <p>{r.notes}</p>}
+                  </div>
+                )}
+              </>
             )}
-            {r.notes && <p className="tiny" style={{ margin: '6px 0 0' }}>{r.notes}</p>}
-            <PhotoThumb src={r.photo_path} alt="配方图" full />
-            <div className="row wrap" style={{ marginTop: 10 }}>
+
+            <div className="row wrap rc-actions">
               <button className="small accent" onClick={() => setGuide(r)} disabled={!r.pour_steps}>▶ 开始冲</button>
               <button className="small ghost" onClick={() => move(r.id, -1)} disabled={i === 0}>↑ 上移</button>
               <button className="small ghost" onClick={() => move(r.id, 1)} disabled={i === rows.length - 1}>↓ 下移</button>
