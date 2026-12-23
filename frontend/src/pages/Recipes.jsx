@@ -210,6 +210,7 @@ export default function Recipes({ version }) {
             <div className="rc-head">
               <span className="rc-idx">{i + 1}</span>
               <span className="rc-name">{r.name}</span>
+              <button className="rc-del" onClick={() => remove(r.id)}>删除</button>
             </div>
             <div className="rc-sub">
               {[r.bean_name, r.grind_setting, r.water_temp ? `${r.water_temp}℃` : null,
@@ -238,7 +239,6 @@ export default function Recipes({ version }) {
               <button className="small ghost" onClick={() => move(r.id, -1)} disabled={i === 0}>↑ 上移</button>
               <button className="small ghost" onClick={() => move(r.id, 1)} disabled={i === rows.length - 1}>↓ 下移</button>
               <button className="small ghost" onClick={() => { setF({ ...r, bean_id: r.bean_id ?? '' }); setOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>编辑</button>
-              <button className="small ghost" onClick={() => remove(r.id)}>删除</button>
             </div>
           </div>
         ))

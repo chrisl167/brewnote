@@ -324,3 +324,15 @@ a { color: var(--accent); }
   .g-list { display: none; }
   .g-clock { font-size: 40px; }
 }
+
+/* SVG 信息图不做"点击放大"徽标，避免遮住图表数据 */
+.photo-thumb--noTag::after { display: none; }
+
+/* 卡片标题行右侧的删除：弱化成次要动作，省掉独立一行 */
+.rc-del {
+  margin-left: auto; flex: none;
+  background: transparent; border: 0; padding: 2px 0 2px 10px;
+  font-size: 12px; color: var(--sub); text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rc-del:active { color: var(--accent); }
