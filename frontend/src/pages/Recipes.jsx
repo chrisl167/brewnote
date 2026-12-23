@@ -17,6 +17,7 @@ export default function Recipes({ version }) {
   const [uploading, setUploading] = useState(false);
   const [guide, setGuide] = useState(null);
   const [expanded, setExpanded] = useState(() => new Set());
+  const [menuId, setMenuId] = useState(null);
   const dragId = useRef(null);
 
   function toggleOpen(id) {
@@ -198,51 +199,71 @@ export default function Recipes({ version }) {
       ) : rows.length === 0 ? (
         <p className="empty">还没有配方。把常冲的那套存下来，下次记一杯就能一键带入。</p>
       ) : (
-        rows.map((r, i) => (
-          <div
-            className="card tight recipe-card"
-            key={r.id}
-            draggable
-            onDragStart={() => { dragId.current = r.id; }}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => { e.preventDefault(); dropOn(r.id); }}
-          >
-            <div className="rc-head">
-              <span className="rc-idx">{i + 1}</span>
-              <span className="rc-name">{r.name}</span>
-              <button className="rc-del" onClick={() => remove(r.id)}>删除</button>
-            </div>
-            <div className="rc-sub">
-              {[r.bean_name, r.grind_setting, r.water_temp ? `${r.water_temp}℃` : null,
-                r.dose_g ? `${r.dose_g}g/${r.water_g}g` : null,
-                r.target_seconds ? fmtSeconds(r.target_seconds) : null].filter(Boolean).join(' · ') || '—'}
-            </div>
-
-            <PhotoThumb src={r.photo_path} alt="配方图" cover />
-
-            {(r.pour_steps || r.notes) && (
-              <>
-                <div
-                  className={`rc-detail${expanded.has(r.id) ? '' : ' rc-detail--peek'}`}
-                  onClick={() => { if (!expanded.has(r.id)) toggleOpen(r.id); }}
-                >
-                  {r.pour_steps && <pre>{r.pour_steps}</pre>}
-                  {r.notes && <p>{r.notes}</p>}
+        rows.map((r, i) => {
+          const isOpen = expanded.has(r.id);
+          const peek = (r.notes || r.pour_steps || '').split('\n').map((x) => x.trim()).filter(Boolean)[0] || '';
+          const sub = [r.bean_name, r.grind_setting, r.water_temp ? `${r.water_temp}℃` : null,
+            r.dose_g ? `${r.dose_g}g/${r.water_g}g` : null,
+            r.target_seconds ? fmtSeconds(r.target_seconds) : null].filter(Boolean).join(' · ');
+          return (
+            <div
+              className="card recipe-card"
+              key={r.id}
+              draggable
+              onDragStart={() => { dragId.current = r.id; }}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => { e.preventDefault(); dropOn(r.id); }}
+            >
+              <div className="rc-compact" onClick={() => toggleOpen(r.id)}>
+                <div className="rc-main">
+                  <div className="rc-head">
+                    <span className="rc-idx">{i + 1}</span>
+                    <span className="rc-name">{r.name}</span>
+                  </div>
+                  <div className="rc-sub">{sub || '—'}</div>
+                  {!isOpen && peek && <div className="rc-peek">{peek}</div>}
                 </div>
-                <button className="rc-toggle" onClick={() => toggleOpen(r.id)}>
-                  {expanded.has(r.id) ? '收起 ˄' : '展开全文 ˅'}
-                </button>
-              </>
-            )}
+                {!isOpen && (r.photo_path
+                  ? <div className="rc-thumb"><img src={r.photo_path} alt="配方图" loading="lazy" /></div>
+                  : <div className="rc-thumb rc-thumb--empty">无图</div>)}
+              </div>
 
-            <div className="row wrap rc-actions">
-              <button className="small accent" onClick={() => setGuide(r)} disabled={!r.pour_steps}>▶ 开始冲</button>
-              <button className="small ghost" onClick={() => move(r.id, -1)} disabled={i === 0}>↑ 上移</button>
-              <button className="small ghost" onClick={() => move(r.id, 1)} disabled={i === rows.length - 1}>↓ 下移</button>
-              <button className="small ghost" onClick={() => { setF({ ...r, bean_id: r.bean_id ?? '' }); setOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>编辑</button>
+              {isOpen && (
+                <div className="rc-body">
+                  <PhotoThumb src={r.photo_path} alt="配方图" full />
+                  {(r.pour_steps || r.notes) && (
+                    <div className="rc-detail">
+                      {r.pour_steps && <pre>{r.pour_steps}</pre>}
+                      {r.notes && <p>{r.notes}</p>}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="rc-foot">
+                <button className="btn-brew" onClick={() => setGuide(r)} disabled={!r.pour_steps}>▶ 开始冲</button>
+                <button
+                  className={"rc-more" + (menuId === r.id ? " on" : "")}
+                  aria-label="更多操作"
+                  onClick={() => setMenuId(menuId === r.id ? null : r.id)}
+                >⋯</button>
+              </div>
+
+              {menuId === r.id && (
+                <div className="rc-menu">
+                  <button onClick={() => { move(r.id, -1); }} disabled={i === 0}>↑ 上移</button>
+                  <button onClick={() => { move(r.id, 1); }} disabled={i === rows.length - 1}>↓ 下移</button>
+                  <button onClick={() => {
+                    setF({ ...r, bean_id: r.bean_id ?? '' });
+                    setOpen(true); setMenuId(null);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}>编辑</button>
+                  <button className="danger" onClick={() => { setMenuId(null); remove(r.id); }}>删除</button>
+                </div>
+              )}
             </div>
-          </div>
-        ))
+          );
+        })
       )}
 
       {guide && <Guide recipe={guide} onClose={() => setGuide(null)} />}
