@@ -340,11 +340,12 @@ a { color: var(--accent); }
 
 /* 折叠态：两行预览 + 底部渐隐，整块可点开 */
 .rc-detail--peek {
-  position: relative; max-height: 50px; overflow: hidden; cursor: pointer;
-  padding-bottom: 0;
+  position: relative; overflow: hidden; cursor: pointer;
+  /* 13.5px × 1.75 ≈ 23.6px 一行，两行 + 上下 padding 22px */
+  max-height: 70px;
 }
 .rc-detail--peek::after {
-  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 30px;
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 22px;
   background: linear-gradient(rgba(250, 245, 236, 0), #FAF5EC 72%);
   pointer-events: none;
 }
