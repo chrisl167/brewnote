@@ -220,12 +220,13 @@ export default function Recipes({ version }) {
                     <span className="rc-idx">{i + 1}</span>
                     <span className="rc-name">{r.name}</span>
                   </div>
-                  <div className="rc-sub">{sub || '—'}</div>
+                  <div className={"rc-sub" + (isOpen ? " rc-sub--full" : "")}>{sub || '—'}</div>
                   {!isOpen && peek && <div className="rc-peek">{peek}</div>}
                 </div>
-                {!isOpen && (r.photo_path
-                  ? <div className="rc-thumb"><img src={r.photo_path} alt="配方图" loading="lazy" /></div>
-                  : <div className="rc-thumb rc-thumb--empty">无图</div>)}
+                {!isOpen && r.photo_path && !/\.svg(\?|$)/i.test(r.photo_path) && (
+                  <div className="rc-thumb"><img src={r.photo_path} alt="配方图" loading="lazy" /></div>
+                )}
+                <span className={"rc-caret" + (isOpen ? " on" : "")}>˅</span>
               </div>
 
               {isOpen && (
@@ -233,7 +234,14 @@ export default function Recipes({ version }) {
                   <PhotoThumb src={r.photo_path} alt="配方图" full />
                   {(r.pour_steps || r.notes) && (
                     <div className="rc-detail">
-                      {r.pour_steps && <pre>{r.pour_steps}</pre>}
+                      {r.pour_steps && (r.photo_path
+                        ? (
+                          <details className="rc-steps">
+                            <summary>步骤文字</summary>
+                            <pre>{r.pour_steps}</pre>
+                          </details>
+                        )
+                        : <pre>{r.pour_steps}</pre>)}
                       {r.notes && <p>{r.notes}</p>}
                     </div>
                   )}
