@@ -53,6 +53,8 @@ export default function Guide({ recipe, onClose }) {
       if (!raw) return
       const d = JSON.parse(raw)
       if (typeof d.vol === 'number') setVol(Math.min(1, Math.max(0, d.vol)))
+      // v2：默认音量 35% → 60%，老配置如果还压在低位就抬起来，免得升级后照样听不见
+      if (d.v !== 2 && typeof d.vol === 'number' && d.vol <= 0.4) setVol(0.6)
       if (d.preset && PRESETS[d.preset]) setPreset(d.preset)
       if (typeof d.vibe === 'boolean') setVibe(d.vibe)
       if ([1, 2, 3].includes(d.vibeLevel)) setVibeLevel(d.vibeLevel)
@@ -62,7 +64,7 @@ export default function Guide({ recipe, onClose }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem('bn_guide_audio', JSON.stringify({ vol, preset, vibe, vibeLevel, muted }))
+      localStorage.setItem('bn_guide_audio', JSON.stringify({ v: 2, vol, preset, vibe, vibeLevel, muted }))
     } catch { /* 隐私模式下写不进去就算了 */ }
   }, [vol, preset, vibe, vibeLevel, muted])
 
