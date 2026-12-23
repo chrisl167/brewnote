@@ -276,7 +276,12 @@ a { color: var(--accent); }
 .g-params { display: flex; gap: 10px; font-size: 11px; color: #B7A594; margin-top: 2px; flex-wrap: wrap; }
 .g-bar { height: 4px; background: rgba(255, 255, 255, 0.12); border-radius: 2px; overflow: hidden; flex: none; }
 .g-bar > i { display: block; height: 100%; background: #E8A55C; transition: width 0.1s linear; }
-.g-body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 8px 0; overflow: auto; min-height: 0; min-width: 0; }
+.g-body {
+  flex: 1; display: flex; flex-direction: column; gap: 14px;
+  /* safe center：内容超出时退回顶部对齐，避免展开步骤后时钟被裁掉 */
+  justify-content: center; justify-content: safe center;
+  padding: 8px 0; overflow: auto; min-height: 0; min-width: 0;
+}
 .g-body > * { width: 100%; max-width: 100%; box-sizing: border-box; }
 .g-left { text-align: center; min-width: 0; }
 .g-clock { font-size: 46px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
@@ -329,7 +334,7 @@ a { color: var(--accent); }
   .g-text { font-size: 22px; }
   .g-stepno { margin-top: 8px; }
   .g-remain { font-size: 38px; }
-  .g-list { max-height: 26vh; }
+  .g-list { max-height: 22vh; }
   .g-clock { font-size: 42px; }
   .g-foot { padding-top: 6px; }
 }
