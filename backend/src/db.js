@@ -79,6 +79,11 @@ function ensureColumn(table, column, definition) {
 }
 
 ensureColumn('recipes', 'photo_path', 'TEXT');
+ensureColumn('recipes', 'sort_order', 'INTEGER');
+// 首次迁移：按原来的 id DESC 顺序填上排序值，保证上线后顺序不变
+db.exec(`UPDATE recipes SET sort_order = (SELECT COUNT(*) FROM recipes r2 WHERE r2.id >= recipes.id)
+         WHERE sort_order IS NULL`);
+
 ensureColumn('beans', 'photo_path', 'TEXT');
 // 一杯可挂多张粉床照，存 JSON 数组字符串；photo_path 保留作首图兼容
 ensureColumn('brews', 'photos', 'TEXT');

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, uploadPhoto, fmtSeconds } from '../api';
 import PhotoThumb from '../components/PhotoThumb';
+import Guide from '../components/Guide';
 
 const blank = {
   name: '', bean_id: '', grind_setting: '', water_temp: '', dose_g: 15, water_g: 225,
@@ -14,6 +15,8 @@ export default function Recipes({ version }) {
   const [f, setF] = useState(blank);
   const [err, setErr] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [guide, setGuide] = useState(null);
+  const dragId = useRef(null);
 
   const load = () => api('/recipes').then(setRows).catch((e) => setErr(e.message));
   useEffect(() => {
@@ -57,6 +60,37 @@ export default function Recipes({ version }) {
       setUploading(false);
       e.target.value = '';
     }
+  }
+
+  async function persistOrder(arr) {
+    try {
+      await api('/recipes/reorder', { method: 'POST', body: { ids: arr.map((r) => r.id) } });
+    } catch (e) {
+      setErr(e.message);
+      load();
+    }
+  }
+
+  function move(id, dir) {
+    const arr = [...rows];
+    const i = arr.findIndex((r) => r.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= arr.length) return;
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+    setRows(arr);
+    persistOrder(arr);
+  }
+
+  function dropOn(targetId) {
+    const from = rows.findIndex((r) => r.id === dragId.current);
+    const to = rows.findIndex((r) => r.id === targetId);
+    dragId.current = null;
+    if (from < 0 || to < 0 || from === to) return;
+    const arr = [...rows];
+    const [moved] = arr.splice(from, 1);
+    arr.splice(to, 0, moved);
+    setRows(arr);
+    persistOrder(arr);
   }
 
   async function remove(id) {
@@ -154,11 +188,21 @@ export default function Recipes({ version }) {
       ) : rows.length === 0 ? (
         <p className="empty">还没有配方。把常冲的那套存下来，下次记一杯就能一键带入。</p>
       ) : (
-        rows.map((r) => (
-          <div className="card tight" key={r.id}>
+        rows.map((r, i) => (
+          <div
+            className="card tight recipe-card"
+            key={r.id}
+            draggable
+            onDragStart={() => { dragId.current = r.id; }}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => { e.preventDefault(); dropOn(r.id); }}
+          >
             <div className="row between">
               <div>
-                <div className="strong">{r.name}</div>
+                <div className="strong">
+                  <span className="rc-idx">{i + 1}</span>
+                  {r.name}
+                </div>
                 <div className="tiny">
                   {[r.bean_name, r.grind_setting, r.water_temp ? `${r.water_temp}℃` : null,
                     r.dose_g ? `${r.dose_g}g/${r.water_g}g` : null,
@@ -173,13 +217,18 @@ export default function Recipes({ version }) {
             )}
             {r.notes && <p className="tiny" style={{ margin: '6px 0 0' }}>{r.notes}</p>}
             <PhotoThumb src={r.photo_path} alt="配方图" full />
-            <div className="row" style={{ marginTop: 8 }}>
+            <div className="row wrap" style={{ marginTop: 10 }}>
+              <button className="small accent" onClick={() => setGuide(r)} disabled={!r.pour_steps}>▶ 开始冲</button>
+              <button className="small ghost" onClick={() => move(r.id, -1)} disabled={i === 0}>↑ 上移</button>
+              <button className="small ghost" onClick={() => move(r.id, 1)} disabled={i === rows.length - 1}>↓ 下移</button>
               <button className="small ghost" onClick={() => { setF({ ...r, bean_id: r.bean_id ?? '' }); setOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>编辑</button>
               <button className="small ghost" onClick={() => remove(r.id)}>删除</button>
             </div>
           </div>
         ))
       )}
+
+      {guide && <Guide recipe={guide} onClose={() => setGuide(null)} />}
     </>
   );
 }

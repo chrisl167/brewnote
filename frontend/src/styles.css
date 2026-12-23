@@ -223,3 +223,77 @@ button:disabled { opacity: 0.5; }
 .divider { height: 1px; background: var(--line); margin: 14px 0; }
 
 a { color: var(--accent); }
+
+/* ===== 配方排序 ===== */
+.recipe-card { position: relative; }
+.rc-idx {
+  display: inline-block; min-width: 20px; margin-right: 6px;
+  color: var(--accent); font-variant-numeric: tabular-nums;
+}
+
+/* ===== 冲煮引导（全屏 step-by-step） ===== */
+.g-wrap {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 900;
+  background: #17110C; color: #FFF6EA; overflow: hidden;
+  display: flex; flex-direction: column;
+  padding: calc(10px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
+}
+.g-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; min-width: 0; }
+.g-ico {
+  background: rgba(255, 255, 255, 0.1); color: #fff; border-radius: 10px;
+  padding: 7px 10px; font-size: 15px; font-weight: 500; flex: none;
+}
+.g-title { flex: 1; min-width: 0; }
+.g-title b { font-size: 15px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-params { display: flex; gap: 10px; font-size: 11px; color: #B7A594; margin-top: 2px; flex-wrap: wrap; }
+.g-bar { height: 4px; background: rgba(255, 255, 255, 0.12); border-radius: 2px; overflow: hidden; flex: none; }
+.g-bar > i { display: block; height: 100%; background: #E8A55C; transition: width 0.1s linear; }
+.g-body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 8px 0; overflow: auto; min-height: 0; min-width: 0; }
+.g-body > * { width: 100%; max-width: 100%; box-sizing: border-box; }
+.g-left { text-align: center; min-width: 0; }
+.g-clock { font-size: 40px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.g-of { font-size: 12px; color: #9C8B7A; margin-top: 2px; }
+.g-stepno { font-size: 12px; letter-spacing: 0.16em; color: #E8A55C; margin-top: 14px; }
+.g-label { font-size: 15px; color: #B7A594; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.g-text { font-size: 20px; font-weight: 600; line-height: 1.45; margin-top: 8px; overflow-wrap: anywhere; word-break: break-word; }
+.g-target {
+  display: inline-block; margin-top: 12px; background: #E8A55C; color: #2B1A0B;
+  font-weight: 700; padding: 6px 16px; border-radius: 999px; font-size: 16px;
+}
+.g-remain { font-size: 46px; font-weight: 700; text-align: center; color: #FFF; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.g-remain[data-low="1"] { color: #FF8A5C; }
+.g-remain-l { text-align: center; font-size: 11px; color: #9C8B7A; }
+.g-ring { height: 6px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; margin: 12px 10px 0; overflow: hidden; }
+.g-ring > i { display: block; height: 100%; background: #8FD3A6; transition: width 0.15s linear; }
+.g-ctrl { display: flex; gap: 10px; margin-top: 16px; }
+.g-ctrl button { flex: 1 1 0; min-width: 0; white-space: nowrap; background: rgba(255, 255, 255, 0.1); color: #fff; padding: 13px 4px; font-size: 14px; }
+.g-ctrl .g-main { flex: 1.3 1 0; background: #E8A55C; color: #2B1A0B; font-size: 19px; font-weight: 700; }
+.g-mini { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 11px; color: #8B7A69; }
+.g-mini button { background: transparent; color: #B7A594; font-size: 12px; padding: 6px 0; font-weight: 400; }
+.g-list { border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 6px; max-height: 32vh; overflow: auto; flex: none; width: 100%; }
+.g-item {
+  display: flex; gap: 8px; align-items: baseline; width: 100%; min-width: 0; text-align: left;
+  background: transparent; color: #9C8B7A; padding: 7px 6px; border-radius: 10px;
+  font-weight: 400; font-size: 12px; line-height: 1.5;
+}
+.g-item.on { background: rgba(232, 165, 92, 0.16); color: #FFF6EA; }
+.g-item-n { width: 16px; flex: none; color: #E8A55C; font-weight: 700; }
+.g-item-t { width: 86px; flex: none; font-variant-numeric: tabular-nums; }
+.g-item-x { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.g-done { margin-top: 18px; }
+.g-done-t { font-size: 28px; font-weight: 700; color: #8FD3A6; }
+.g-done-s { color: #B7A594; margin-top: 4px; }
+.g-reset { margin-top: 16px; background: rgba(255, 255, 255, 0.12); color: #fff; }
+
+/* 横屏：左右分栏，字更大，方便放旁边照着冲 */
+@media (orientation: landscape) and (max-height: 640px) {
+  .g-body { flex-direction: row; align-items: center; gap: 22px; }
+  .g-left { flex: 1.2; text-align: left; }
+  .g-right { flex: 1; min-width: 0; }
+  .g-clock { font-size: 44px; }
+  .g-text { font-size: 22px; }
+  .g-stepno { margin-top: 8px; }
+  .g-remain { font-size: 46px; }
+  .g-list { display: none; }
+  .g-clock { font-size: 40px; }
+}
