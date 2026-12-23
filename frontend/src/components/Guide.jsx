@@ -30,7 +30,7 @@ export default function Guide({ recipe, onClose }) {
   const [jumpKey, setJumpKey] = useState(0)
   const [showList, setShowList] = useState(false) // 步骤明细默认收起，冲的时候只看当前这一步
   const [showSet, setShowSet] = useState(false) // 提示音设置面板
-  const [vol, setVol] = useState(0.35)
+  const [vol, setVol] = useState(0.6) // 默认偏响一点，厨房环境 35% 基本听不见
   const [preset, setPreset] = useState('double')
   const [vibe, setVibe] = useState(true)
   const [vibeLevel, setVibeLevel] = useState(2)
