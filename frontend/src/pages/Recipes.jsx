@@ -222,15 +222,16 @@ export default function Recipes({ version }) {
 
             {(r.pour_steps || r.notes) && (
               <>
+                <div
+                  className={`rc-detail${expanded.has(r.id) ? '' : ' rc-detail--peek'}`}
+                  onClick={() => { if (!expanded.has(r.id)) toggleOpen(r.id); }}
+                >
+                  {r.pour_steps && <pre>{r.pour_steps}</pre>}
+                  {r.notes && <p>{r.notes}</p>}
+                </div>
                 <button className="rc-toggle" onClick={() => toggleOpen(r.id)}>
-                  {expanded.has(r.id) ? '收起详情 ˄' : '展开详情 ˅'}
+                  {expanded.has(r.id) ? '收起 ˄' : '展开全文 ˅'}
                 </button>
-                {expanded.has(r.id) && (
-                  <div className="rc-detail">
-                    {r.pour_steps && <pre>{r.pour_steps}</pre>}
-                    {r.notes && <p>{r.notes}</p>}
-                  </div>
-                )}
               </>
             )}
 
