@@ -299,7 +299,7 @@ export default function Guide({ recipe, onClose }) {
 
       <div className="g-bar"><i style={{ width: `${pct}%` }} /></div>
 
-      <div className="g-body">
+      <div className={"g-body" + (showList ? " g-body--dim" : "")}>
         <div className="g-left">
           <div className="g-clock">{fmtShort(elapsed)}</div>
           <div className="g-of">总目标 {fmtClock(total)}</div>

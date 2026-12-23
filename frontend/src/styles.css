@@ -343,6 +343,10 @@ a { color: var(--accent); }
   }
   .g-clock { font-size: 42px; }
   .g-foot { position: relative; z-index: 20; background: #17110C; padding-top: 6px; }
+  /* 浮层展开时中间区淡出，避免半截文字被切开的观感 */
+  .g-body--dim .g-left, .g-body--dim .g-right { opacity: 0.18; transition: opacity 0.18s; }
+  /* 留出底部 foot 的高度，让最后一步能完整滚出来 */
+  .g-list { padding-bottom: 52px; }
 }
 
 /* SVG 信息图不做"点击放大"徽标，避免遮住图表数据 */
