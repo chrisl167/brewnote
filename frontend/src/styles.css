@@ -334,9 +334,15 @@ a { color: var(--accent); }
   .g-text { font-size: 22px; }
   .g-stepno { margin-top: 8px; }
   .g-remain { font-size: 38px; }
-  .g-list { max-height: 22vh; }
+  /* 横屏：步骤列表做成底部浮层，不挤压计时区，时钟永远完整 */
+  .g-list {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 15;
+    max-height: 58vh; overflow: auto; padding: 10px 14px 12px;
+    background: #1E1610; border-radius: 14px 14px 0 0;
+    box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.55);
+  }
   .g-clock { font-size: 42px; }
-  .g-foot { padding-top: 6px; }
+  .g-foot { position: relative; z-index: 20; background: #17110C; padding-top: 6px; }
 }
 
 /* SVG 信息图不做"点击放大"徽标，避免遮住图表数据 */

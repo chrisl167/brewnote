@@ -206,6 +206,8 @@ export default function Guide({ recipe, onClose }) {
   function goTo(i) {
     const s = steps[i]
     if (!s) return
+    // 横屏时列表是底部浮层，选完就收起，露出计时区
+    if (window.matchMedia('(orientation: landscape)').matches) setShowList(false)
     baseRef.current = s.start
     setElapsed(s.start)
     warnedIdx.current = -1
