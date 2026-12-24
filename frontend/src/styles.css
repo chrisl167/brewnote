@@ -154,14 +154,19 @@ button:disabled { opacity: 0.5; }
   position: fixed; inset: 0; z-index: 999;
   background: rgba(22, 16, 10, 0.95);
   overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
-  padding: 22px 14px 48px;
+  /* 左右不留内边距：留白挪进每张幻灯片，保证相邻图完全落在视口外 */
+  padding: 22px 0 48px;
 }
 /* 图片横向排成一条轨道，拖动时整条跟着走 */
 .lb-track {
   display: flex; align-items: flex-start; width: 100%;
   touch-action: pan-y; will-change: transform;
 }
-.lb-slide { flex: 0 0 100%; width: 100%; min-width: 100%; }
+/* 每张幻灯片占满一屏宽，左右各让出 14px 作为图的留白 */
+.lb-slide {
+  flex: 0 0 100%; width: 100%; min-width: 100%;
+  box-sizing: border-box; padding: 0 14px;
+}
 .lb-slide img {
   display: block; width: 100%; max-width: 760px;
   margin: 0 auto; border-radius: 10px;
