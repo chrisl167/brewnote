@@ -152,10 +152,13 @@ button:disabled { opacity: 0.5; }
 /* 大图查看层：可滚动，长图也能看全 */
 .lightbox {
   position: fixed; inset: 0; z-index: 999;
-  background: rgba(22, 16, 10, 0.95);
+  /* 图居中后上下会露出底层的记录文字，遮罩用不透明深色，看着干净 */
+  background: #17100a;
   overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
   /* 左右不留内边距：留白挪进每张幻灯片，保证相邻图完全落在视口外 */
-  padding: 22px 0 48px;
+  padding: 22px 0 24px;
+  /* 纵向居中：图在屏幕正中间，长图超出时靠 auto margin 贴顶仍可滚动 */
+  display: flex; flex-direction: column;
   animation: lb-in 170ms ease-out;
   transition: opacity 240ms ease;
 }
@@ -173,13 +176,15 @@ button:disabled { opacity: 0.5; }
 }
 /* 图片横向排成一条轨道，拖动时整条跟着走 */
 .lb-track {
-  display: flex; align-items: flex-start; width: 100%;
+  display: flex; width: 100%;
+  margin: auto 0;
   touch-action: pan-y; will-change: transform;
 }
 /* 每张幻灯片占满一屏宽，左右各让出 14px 作为图的留白 */
 .lb-slide {
   flex: 0 0 100%; width: 100%; min-width: 100%;
   box-sizing: border-box; padding: 0 14px;
+  display: flex; align-items: center;
 }
 .lb-slide img {
   display: block; width: 100%; max-width: 760px;

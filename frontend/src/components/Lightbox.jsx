@@ -9,7 +9,7 @@ const CLOSE_MS = 240; // 收起动画时长，需与 styles.css 里 .lightbox �
  * 点图片、点空白、点叉、按 Esc 都走同一个收起动画再真正卸载。
  * 也支持两侧箭头、键盘 ← →；纵向手势交还给滚动，长图能上下看。
  */
-export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
+export default function Lightbox({ photos, labels, index, onClose, onIndex, origin }) {
   const list = (Array.isArray(photos) ? photos : [photos]).filter(Boolean);
   const n = list.length;
   const i = Math.min(Math.max(index || 0, 0), Math.max(n - 1, 0));
@@ -20,10 +20,26 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
   const afterSwipe = useRef(false);
   const closeTimer = useRef(null);
   const [closing, setClosing] = useState(false);
+  const [fly, setFly] = useState(null);
 
   // 所有关闭入口都走这里：先播收起动画，动画结束再通知父组件卸载
   const requestClose = () => {
     if (closing) return;
+    // 收起方向要合理：朝刚才点开的那张缩略图飞回去
+    const el = trackRef.current;
+    const slide = el && el.children && el.children[i];
+    const img = slide && slide.querySelector('img');
+    let tf = 'scale(0.94)';
+    if (img && origin && origin.width > 0) {
+      const r = img.getBoundingClientRect();
+      if (r.width > 0) {
+        const s = Math.min(1, Math.max(0.1, origin.width / r.width));
+        const cx = origin.left + origin.width / 2 - (r.left + r.width / 2);
+        const cy = origin.top + origin.height / 2 - (r.top + r.height / 2);
+        tf = `translate(${Math.round(cx)}px, ${Math.round(cy)}px) scale(${s.toFixed(3)})`;
+      }
+    }
+    setFly(tf);
     setClosing(true);
     closeTimer.current = setTimeout(() => onClose(), CLOSE_MS);
   };
@@ -155,6 +171,7 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
             <img
               src={src}
               alt={labels && labels[k] ? `放大查看（${labels[k]}）` : '放大查看'}
+              style={closing && fly ? { transform: fly } : undefined}
             />
           </div>
         ))}
