@@ -49,7 +49,11 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       g.mode = Math.abs(dx) > Math.abs(dy) * 1.1 ? 'x' : 'y';
     }
-    if (g.mode !== 'x') return;
+    if (g.mode !== 'x') {
+      // 纵向滚动过就说明手指不是在点，别再让松手把灯箱关掉
+      if (Math.abs(dy) > 10) afterSwipe.current = true;
+      return;
+    }
 
     // 已经到头还继续往外拖时加阻尼
     let px = dx;
@@ -124,10 +128,10 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
       >
         {list.map((src, k) => (
           <div className="lb-slide" key={`${src}-${k}`}>
+            {/* 点图或点空白都收起；拖动松手补发的 click 由 onBoxClick 里的 afterSwipe 吞掉 */}
             <img
               src={src}
               alt={labels && labels[k] ? `放大查看（${labels[k]}）` : '放大查看'}
-              onClick={(e) => e.stopPropagation()}
             />
           </div>
         ))}
