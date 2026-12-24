@@ -32,21 +32,44 @@ export async function uploadPhoto(file) {
   return api('/uploads', { method: 'POST', body: fd, raw: true });
 }
 
-/** 把一条记录的 photos（JSON 字符串/数组）和旧的 photo_path 合成图片列表 */
+/** 机位：俯视 / 侧视 / 平视；空字符串表示没标 */
+export const VIEWS = [
+  ['top', '俯视'],
+  ['side', '侧视'],
+  ['front', '平视'],
+];
+export const VIEW_LABEL = VIEWS.reduce((m, [k, v]) => ({ ...m, [k]: v }), {});
+
+/** 单张照片统一成 { src, view }：兼容历史纯字符串写法 */
+const normPhoto = (p) => {
+  if (!p) return null;
+  if (typeof p === 'string') return { src: p, view: '' };
+  if (typeof p === 'object' && p.src) return { src: p.src, view: p.view || '' };
+  return null;
+};
+
+/** 把一条记录的 photos（JSON 字符串/数组）和旧的 photo_path 合成 [{src, view}] */
 export function parsePhotos(row) {
   let arr = [];
   const raw = row?.photos;
   if (raw) {
     try {
       const v = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      if (Array.isArray(v)) arr = v.filter(Boolean);
+      if (Array.isArray(v)) arr = v.map(normPhoto).filter(Boolean);
     } catch {
       arr = [];
     }
   }
-  if (!arr.length && row?.photo_path) arr = [row.photo_path];
+  if (!arr.length && row?.photo_path) arr = [{ src: row.photo_path, view: '' }];
   return arr;
 }
+
+/** 回写：标了机位的存对象，没标的仍存纯路径（旧版本也读得懂） */
+export const photosToStore = (list) =>
+  (list || []).map((p) => {
+    const { src, view } = normPhoto(p) || {};
+    return view ? { src, view } : src;
+  }).filter(Boolean);
 
 export const fmtSeconds = (s) => {
   if (s == null || s === '') return '—';

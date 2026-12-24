@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 
-/** 全屏看图层：支持多图左右切换、Esc 关闭、长图滚动 */
-export default function Lightbox({ photos, index, onClose, onIndex }) {
+/** 全屏看图层：支持多图左右切换、Esc 关闭、长图滚动；labels 可显示每张的机位 */
+export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
   const list = (Array.isArray(photos) ? photos : [photos]).filter(Boolean);
   const n = list.length;
   const i = Math.min(Math.max(index || 0, 0), Math.max(n - 1, 0));
   const src = list[i];
+  const label = (labels && labels[i]) || '';
 
   useEffect(() => {
     const onKey = (e) => {
@@ -33,9 +34,10 @@ export default function Lightbox({ photos, index, onClose, onIndex }) {
         <>
           <button className="lightbox-nav prev" onClick={(e) => { e.stopPropagation(); go(-1); }} aria-label="上一张">‹</button>
           <button className="lightbox-nav next" onClick={(e) => { e.stopPropagation(); go(1); }} aria-label="下一张">›</button>
-          <div className="lightbox-count">{i + 1} / {n}</div>
+          <div className="lightbox-count">{label ? `${label} · ` : ''}{i + 1} / {n}</div>
         </>
       )}
+      {n === 1 && label && <div className="lightbox-count">{label}</div>}
     </div>
   );
 }

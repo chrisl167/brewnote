@@ -212,6 +212,27 @@ button:disabled { opacity: 0.5; }
   display: flex; align-items: center; justify-content: center;
 }
 
+/* 缩略图右下角的机位角标（俯视/侧视/平视） */
+.photo-grid button { position: relative; }
+.pg-tag {
+  position: absolute; right: 3px; bottom: 3px;
+  font-size: 10px; line-height: 1; letter-spacing: 0.02em;
+  color: #fff; background: rgba(34, 22, 12, 0.62);
+  padding: 3px 5px; border-radius: 999px;
+  backdrop-filter: blur(4px); pointer-events: none;
+}
+/* 表单里给每张照片选机位 */
+.view-rows { margin-top: 10px; display: grid; gap: 6px; }
+.view-row { display: flex; align-items: center; gap: 8px; }
+.view-row .tiny { width: 44px; flex: none; color: var(--sub); }
+.view-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+.chip-v {
+  height: 30px; padding: 0 9px; border-radius: 999px;
+  border: 1px solid var(--line); background: #fff;
+  color: var(--sub); font-size: 12px; cursor: pointer;
+}
+.chip-v.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
 .empty { text-align: center; color: var(--sub); padding: 44px 0; font-size: 14px; }
 
 .toast {

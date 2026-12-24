@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, uploadPhoto, fmtSeconds, parseSeconds, todayLocal, parsePhotos } from '../api';
+import { api, uploadPhoto, fmtSeconds, parseSeconds, todayLocal, parsePhotos, photosToStore, VIEWS } from '../api';
 
 const SCORES = [
   { k: 'acidity', name: '酸' },
@@ -94,7 +94,7 @@ export default function BrewForm({ initial, copy, onClose, onSaved }) {
       for (const file of files) {
         if (photoList.length + added.length >= MAX_PHOTOS) break;
         const { path } = await uploadPhoto(file);
-        added.push(path);
+        added.push({ src: path, view: '' });
       }
       setPhotoList((prev) => [...prev, ...added].slice(0, MAX_PHOTOS));
     } catch (e2) {
@@ -103,6 +103,9 @@ export default function BrewForm({ initial, copy, onClose, onSaved }) {
       setUploading(false);
     }
   }
+
+  const setView = (i, view) =>
+    setPhotoList((l) => l.map((p, j) => (j === i ? { ...p, view } : p)));
 
   async function save() {
     setBusy(true);
@@ -128,8 +131,8 @@ export default function BrewForm({ initial, copy, onClose, onSaved }) {
         anchor_note: f.anchor_note,
         overall_note: f.overall_note,
         next_change: f.next_change,
-        photo_path: photoList[0] || '',
-        photos: JSON.stringify(photoList),
+        photo_path: photoList[0]?.src || '',
+        photos: JSON.stringify(photosToStore(photoList)),
       };
       if (initial?.id && !copy) await api(`/brews/${initial.id}`, { method: 'PATCH', body: payload });
       else await api('/brews', { method: 'POST', body: payload });
@@ -281,9 +284,9 @@ export default function BrewForm({ initial, copy, onClose, onSaved }) {
           {photoList.length ? (
             <>
               <div className="photo-grid">
-                {photoList.map((src, i) => (
-                  <div className="photo-pick" key={`${src}-${i}`}>
-                    <img src={src} alt={`粉床 ${i + 1}`} />
+                {photoList.map((p, i) => (
+                  <div className="photo-pick" key={`${p.src}-${i}`}>
+                    <img src={p.src} alt={`粉床 ${i + 1}`} />
                     <button
                       className="x"
                       onClick={() => setPhotoList((l) => l.filter((_, j) => j !== i))}
@@ -304,8 +307,34 @@ export default function BrewForm({ initial, copy, onClose, onSaved }) {
                 </button>
                 <button className="small ghost" onClick={() => setPhotoList([])}>全清</button>
               </div>
+              <div className="view-rows">
+                {photoList.map((p, i) => (
+                  <div className="view-row" key={`v-${p.src}-${i}`}>
+                    <span className="tiny">第 {i + 1} 张</span>
+                    <div className="view-chips">
+                      {VIEWS.map(([k, label]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          className={`chip-v${p.view === k ? ' on' : ''}`}
+                          onClick={() => setView(i, p.view === k ? '' : k)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        className={`chip-v${!p.view ? ' on' : ''}`}
+                        onClick={() => setView(i, '')}
+                      >
+                        不标
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
               <p className="tiny" style={{ margin: '8px 0 0' }}>
-                最多 {MAX_PHOTOS} 张，记录里排成小方块，点一下才看大图。
+                机位可以不标。标了会在记录里显示小角标（俯视/侧视/平视），以后回看不用猜角度。
               </p>
             </>
           ) : (
