@@ -1,38 +1,85 @@
 import { useEffect, useRef } from 'react';
 
-/** 全屏看图层：多图左右切换（按钮 / 键盘 / 手机左右滑动）、Esc 关闭、长图滚动；labels 可显示每张的机位 */
+const TR = 'transform 280ms cubic-bezier(0.22, 0.61, 0.36, 1)';
+
+/**
+ * 全屏看图层：图片横向排成轨道，手指拖动时整条轨道跟手移动，
+ * 松手按位移量吸附到上一张/下一张，不够则回弹。
+ * 也支持两侧箭头、键盘 ← →、点击空白关闭；纵向手势交还给滚动，长图能上下看。
+ */
 export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
   const list = (Array.isArray(photos) ? photos : [photos]).filter(Boolean);
   const n = list.length;
   const i = Math.min(Math.max(index || 0, 0), Math.max(n - 1, 0));
-  const src = list[i];
   const label = (labels && labels[i]) || '';
 
-  // 触摸滑动切图：只在横向位移明显大于纵向时触发，避免跟长图上下滚动打架
-  const touch = useRef(null);
+  const trackRef = useRef(null);
+  const gesture = useRef({ x: 0, y: 0, mode: null, dx: 0 });
   const afterSwipe = useRef(false);
+
+  // 把轨道移到"第 ti 张 + px 像素"的位置
+  const moveTo = (ti, px, animate) => {
+    const el = trackRef.current;
+    if (!el) return;
+    el.style.transition = animate ? TR : 'none';
+    el.style.transform = `translate3d(calc(${-ti * 100}% + ${px}px), 0, 0)`;
+  };
+
+  // 索引被箭头/键盘改变时，轨道跟着滑过去
+  useEffect(() => {
+    moveTo(i, 0, true);
+  }, [i]);
 
   const onTouchStart = (e) => {
     const t = e.touches[0];
-    touch.current = t ? { x: t.clientX, y: t.clientY } : null;
+    if (!t) return;
+    gesture.current = { x: t.clientX, y: t.clientY, mode: null, dx: 0 };
     afterSwipe.current = false;
   };
 
-  const onTouchEnd = (e) => {
-    const s = touch.current;
-    touch.current = null;
-    if (!s || n < 2) return;
-    const t = e.changedTouches[0];
-    if (!t) return;
-    const dx = t.clientX - s.x;
-    const dy = t.clientY - s.y;
-    // 横向 ≥ 45px 且横向明显大于纵向，才算一次滑动
-    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
-    afterSwipe.current = true;
-    onIndex((i + (dx < 0 ? 1 : -1) + n) % n);
+  const onTouchMove = (e) => {
+    const g = gesture.current;
+    const t = e.touches[0];
+    if (!g || !t || n < 2) return;
+    const dx = t.clientX - g.x;
+    const dy = t.clientY - g.y;
+
+    // 首次判定方向：横向为主才接管，纵向为主就交还给浏览器滚动
+    if (!g.mode) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      g.mode = Math.abs(dx) > Math.abs(dy) * 1.1 ? 'x' : 'y';
+    }
+    if (g.mode !== 'x') return;
+
+    // 已经到头还继续往外拖时加阻尼
+    let px = dx;
+    if ((i === 0 && dx > 0) || (i === n - 1 && dx < 0)) px = dx * 0.32;
+    g.dx = px;
+    moveTo(i, px, false);
+    afterSwipe.current = Math.abs(px) > 12;
   };
 
-  // 滑动结束后浏览器还会补一个 click，别让那次 click 把灯箱关掉
+  const onTouchEnd = () => {
+    const g = gesture.current;
+    gesture.current = { x: 0, y: 0, mode: null, dx: 0 };
+    if (!g || g.mode !== 'x' || n < 2) return;
+
+    const el = trackRef.current;
+    const w = el ? el.clientWidth : window.innerWidth;
+    const th = Math.max(56, Math.min(120, w * 0.2)); // 大约 1/5 屏宽，最少 56px
+    const dx = g.dx;
+    const dir = dx < 0 ? 1 : -1; // 手指往左滑 -> 下一张
+    const canGo = i + dir >= 0 && i + dir <= n - 1;
+
+    if (Math.abs(dx) >= th && canGo) {
+      moveTo(i + dir, 0, true); // 顺着手指继续滑到位
+      onIndex(i + dir);
+    } else {
+      moveTo(i, 0, true); // 不够就回弹
+    }
+  };
+
+  // 拖动结束后浏览器还会补一个 click，别让它把灯箱关掉
   const onBoxClick = () => {
     if (afterSwipe.current) {
       afterSwipe.current = false;
@@ -56,13 +103,36 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
     };
   }, [i, n, onClose, onIndex]);
 
-  if (!src) return null;
+  if (!list.length) return null;
   const go = (d) => onIndex((i + d + n) % n);
 
   return (
-    <div className="lightbox" onClick={onBoxClick} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <div
+      className="lightbox"
+      onClick={onBoxClick}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
+      onTouchCancel={onTouchEnd}
+    >
       <button className="lightbox-close" onClick={onClose} aria-label="关闭">×</button>
-      <img src={src} alt="放大查看" onClick={(e) => e.stopPropagation()} />
+
+      <div
+        className="lb-track"
+        ref={trackRef}
+        style={{ transform: `translate3d(calc(${-i * 100}% + 0px), 0, 0)` }}
+      >
+        {list.map((src, k) => (
+          <div className="lb-slide" key={`${src}-${k}`}>
+            <img
+              src={src}
+              alt={labels && labels[k] ? `放大查看（${labels[k]}）` : '放大查看'}
+              onClick={(e) => e.stopPropagation()}
+            />
+          </div>
+        ))}
+      </div>
+
       {n > 1 && (
         <>
           <button className="lightbox-nav prev" onClick={(e) => { e.stopPropagation(); go(-1); }} aria-label="上一张">‹</button>
