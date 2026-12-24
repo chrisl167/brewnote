@@ -1,11 +1,13 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const TR = 'transform 280ms cubic-bezier(0.22, 0.61, 0.36, 1)';
+const CLOSE_MS = 240; // 收起动画时长，需与 styles.css 里 .lightbox 的过渡时长一致
 
 /**
  * 全屏看图层：图片横向排成轨道，手指拖动时整条轨道跟手移动，
  * 松手按位移量吸附到上一张/下一张，不够则回弹。
- * 也支持两侧箭头、键盘 ← →、点击空白关闭；纵向手势交还给滚动，长图能上下看。
+ * 点图片、点空白、点叉、按 Esc 都走同一个收起动画再真正卸载。
+ * 也支持两侧箭头、键盘 ← →；纵向手势交还给滚动，长图能上下看。
  */
 export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
   const list = (Array.isArray(photos) ? photos : [photos]).filter(Boolean);
@@ -16,6 +18,21 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
   const trackRef = useRef(null);
   const gesture = useRef({ x: 0, y: 0, mode: null, dx: 0 });
   const afterSwipe = useRef(false);
+  const closeTimer = useRef(null);
+  const [closing, setClosing] = useState(false);
+
+  // 所有关闭入口都走这里：先播收起动画，动画结束再通知父组件卸载
+  const requestClose = () => {
+    if (closing) return;
+    setClosing(true);
+    closeTimer.current = setTimeout(() => onClose(), CLOSE_MS);
+  };
+  const closeFn = useRef(requestClose);
+  closeFn.current = requestClose;
+
+  useEffect(() => () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+  }, []);
 
   // 把轨道移到"第 ti 张 + px 像素"的位置
   const moveTo = (ti, px, animate) => {
@@ -31,6 +48,7 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
   }, [i]);
 
   const onTouchStart = (e) => {
+    if (closing) return;
     const t = e.touches[0];
     if (!t) return;
     gesture.current = { x: t.clientX, y: t.clientY, mode: null, dx: 0 };
@@ -40,7 +58,7 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
   const onTouchMove = (e) => {
     const g = gesture.current;
     const t = e.touches[0];
-    if (!g || !t || n < 2) return;
+    if (closing || !g || !t || n < 2) return;
     const dx = t.clientX - g.x;
     const dy = t.clientY - g.y;
 
@@ -66,7 +84,7 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
   const onTouchEnd = () => {
     const g = gesture.current;
     gesture.current = { x: 0, y: 0, mode: null, dx: 0 };
-    if (!g || g.mode !== 'x' || n < 2) return;
+    if (closing || !g || g.mode !== 'x' || n < 2) return;
 
     const el = trackRef.current;
     const w = el ? el.clientWidth : window.innerWidth;
@@ -85,16 +103,17 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
 
   // 拖动结束后浏览器还会补一个 click，别让它把灯箱关掉
   const onBoxClick = () => {
+    if (closing) return;
     if (afterSwipe.current) {
       afterSwipe.current = false;
       return;
     }
-    onClose();
+    requestClose();
   };
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') closeFn.current();
       else if (e.key === 'ArrowRight' && n > 1) onIndex((i + 1) % n);
       else if (e.key === 'ArrowLeft' && n > 1) onIndex((i - 1 + n) % n);
     };
@@ -105,30 +124,34 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex }) {
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = prev;
     };
-  }, [i, n, onClose, onIndex]);
+  }, [i, n, onIndex]);
 
   if (!list.length) return null;
   const go = (d) => onIndex((i + d + n) % n);
 
   return (
     <div
-      className="lightbox"
+      className={closing ? 'lightbox is-closing' : 'lightbox'}
       onClick={onBoxClick}
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
       onTouchCancel={onTouchEnd}
     >
-      <button className="lightbox-close" onClick={onClose} aria-label="关闭">×</button>
+      <button
+        className="lightbox-close"
+        onClick={(e) => { e.stopPropagation(); requestClose(); }}
+        aria-label="关闭"
+      >×</button>
 
       <div
         className="lb-track"
         ref={trackRef}
         style={{ transform: `translate3d(calc(${-i * 100}% + 0px), 0, 0)` }}
       >
+        {/* 点图或点空白都收起；拖动松手补发的 click 由 onBoxClick 里的 afterSwipe 吞掉 */}
         {list.map((src, k) => (
           <div className="lb-slide" key={`${src}-${k}`}>
-            {/* 点图或点空白都收起；拖动松手补发的 click 由 onBoxClick 里的 afterSwipe 吞掉 */}
             <img
               src={src}
               alt={labels && labels[k] ? `放大查看（${labels[k]}）` : '放大查看'}

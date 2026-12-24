@@ -156,6 +156,20 @@ button:disabled { opacity: 0.5; }
   overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
   /* 左右不留内边距：留白挪进每张幻灯片，保证相邻图完全落在视口外 */
   padding: 22px 0 48px;
+  animation: lb-in 170ms ease-out;
+  transition: opacity 240ms ease;
+}
+/* 收起：整层淡出，图片同时轻轻往里收一点，别一下消失 */
+.lightbox.is-closing {
+  opacity: 0;
+  pointer-events: none;
+}
+.lightbox.is-closing .lb-slide img {
+  transform: scale(0.94);
+}
+@keyframes lb-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 /* 图片横向排成一条轨道，拖动时整条跟着走 */
 .lb-track {
@@ -170,6 +184,7 @@ button:disabled { opacity: 0.5; }
 .lb-slide img {
   display: block; width: 100%; max-width: 760px;
   margin: 0 auto; border-radius: 10px;
+  transition: transform 240ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .lightbox img {
   display: block; width: 100%; max-width: 760px;
