@@ -219,6 +219,9 @@ export default function Recipes({ version }) {
                   <div className="rc-head">
                     <span className="rc-idx">{i + 1}</span>
                     <span className="rc-name">{r.name}</span>
+                    {/试做|待验证/.test((r.name || '') + (r.notes || '')) && (
+                      <span className="rc-tag rc-tag--test">试做</span>
+                    )}
                   </div>
                   <div className={"rc-sub" + (isOpen ? " rc-sub--full" : "")}>{sub || '—'}</div>
                   {!isOpen && peek && <div className="rc-peek">{peek}</div>}
