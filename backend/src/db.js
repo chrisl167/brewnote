@@ -80,6 +80,8 @@ function ensureColumn(table, column, definition) {
 
 ensureColumn('recipes', 'photo_path', 'TEXT');
 ensureColumn('recipes', 'sort_order', 'INTEGER');
+// 配方库里混着两类东西：真正能照着冲的配方（recipe）和查看用的工具卡（tool，如风味查找、闻香训练）
+ensureColumn('recipes', 'category', "TEXT NOT NULL DEFAULT 'recipe'");
 // 首次迁移：按原来的 id DESC 顺序填上排序值，保证上线后顺序不变
 db.exec(`UPDATE recipes SET sort_order = (SELECT COUNT(*) FROM recipes r2 WHERE r2.id >= recipes.id)
          WHERE sort_order IS NULL`);

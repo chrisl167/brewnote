@@ -6,11 +6,13 @@ import Guide from '../components/Guide';
 const blank = {
   name: '', bean_id: '', grind_setting: '', water_temp: '', dose_g: 15, water_g: 225,
   bloom_g: 45, bloom_s: 30, target_seconds: 135, pour_steps: '', notes: '', photo_path: '',
+  category: 'recipe',
 };
 
 export default function Recipes({ version }) {
   const [rows, setRows] = useState(null);
   const [beans, setBeans] = useState([]);
+  const [view, setView] = useState('recipe');
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(blank);
   const [err, setErr] = useState('');
@@ -74,34 +76,47 @@ export default function Recipes({ version }) {
   }
 
   async function persistOrder(arr) {
+    // 配方与工具各自维护顺序：配方整体在前、工具整体在后
+    const isTool = (r) => r.category === 'tool';
+    const shown = (r) => isTool(r) === (view === 'tool');
+    const others = rows.filter((r) => !shown(r));
+    const ordered = view === 'tool' ? [...others, ...arr] : [...arr, ...others];
     try {
-      await api('/recipes/reorder', { method: 'POST', body: { ids: arr.map((r) => r.id) } });
+      await api('/recipes/reorder', { method: 'POST', body: { ids: ordered.map((r) => r.id) } });
     } catch (e) {
       setErr(e.message);
       load();
     }
   }
 
+  const visible = rows ? rows.filter((r) => (r.category === 'tool') === (view === 'tool')) : [];
+
+  // 把可见列表换序后，重排整张表：当前栏目的项按新顺序，另一栏目的项原样留在后面/前面
+  function applyOrder(arr) {
+    const ids = new Set(arr.map((r) => r.id));
+    const others = rows.filter((r) => !ids.has(r.id));
+    setRows(view === 'tool' ? [...others, ...arr] : [...arr, ...others]);
+    persistOrder(arr);
+  }
+
   function move(id, dir) {
-    const arr = [...rows];
+    const arr = [...visible];
     const i = arr.findIndex((r) => r.id === id);
     const j = i + dir;
     if (i < 0 || j < 0 || j >= arr.length) return;
     [arr[i], arr[j]] = [arr[j], arr[i]];
-    setRows(arr);
-    persistOrder(arr);
+    applyOrder(arr);
   }
 
   function dropOn(targetId) {
-    const from = rows.findIndex((r) => r.id === dragId.current);
-    const to = rows.findIndex((r) => r.id === targetId);
+    const from = visible.findIndex((r) => r.id === dragId.current);
+    const to = visible.findIndex((r) => r.id === targetId);
     dragId.current = null;
     if (from < 0 || to < 0 || from === to) return;
-    const arr = [...rows];
+    const arr = [...visible];
     const [moved] = arr.splice(from, 1);
     arr.splice(to, 0, moved);
-    setRows(arr);
-    persistOrder(arr);
+    applyOrder(arr);
   }
 
   async function remove(id) {
@@ -112,9 +127,22 @@ export default function Recipes({ version }) {
 
   return (
     <>
+      <div className="seg">
+        <button className={view === 'recipe' ? 'on' : ''} onClick={() => { setView('recipe'); setExpanded(new Set()); }}>
+          配方
+        </button>
+        <button className={view === 'tool' ? 'on' : ''} onClick={() => { setView('tool'); setExpanded(new Set()); }}>
+          工具
+        </button>
+      </div>
+
       <div className="row between" style={{ marginTop: 8 }}>
-        <h2 className="section" style={{ margin: '18px 4px 10px' }}>配方库 {rows ? `· ${rows.length}` : ''}</h2>
-        <button className="small" onClick={() => { setF(blank); setOpen(!open); }}>+ 加配方</button>
+        <h2 className="section" style={{ margin: '10px 4px 10px' }}>
+          {view === 'tool' ? '工具' : '配方库'} {rows ? `· ${visible.length}` : ''}
+        </h2>
+        <button className="small" onClick={() => { setF({ ...blank, category: view }); setOpen(!open); }}>
+          {view === 'tool' ? '+ 加工具' : '+ 加配方'}
+        </button>
       </div>
 
       {open && (
@@ -196,10 +224,14 @@ export default function Recipes({ version }) {
 
       {!rows ? (
         <p className="empty">加载中…</p>
-      ) : rows.length === 0 ? (
-        <p className="empty">还没有配方。把常冲的那套存下来，下次记一杯就能一键带入。</p>
+      ) : visible.length === 0 ? (
+        <p className="empty">
+          {view === 'tool'
+            ? '还没有工具卡。风味查找、闻香训练这类看一次就够的东西放这里，不跟配方混在一起。'
+            : '还没有配方。把常冲的那套存下来，下次记一杯就能一键带入。'}
+        </p>
       ) : (
-        rows.map((r, i) => {
+        visible.map((r, i) => {
           const isOpen = expanded.has(r.id);
           const peek = (r.notes || r.pour_steps || '').split('\n').map((x) => x.trim()).filter(Boolean)[0] || '';
           const sub = [r.bean_name, r.grind_setting, r.water_temp ? `${r.water_temp}℃` : null,
@@ -252,7 +284,13 @@ export default function Recipes({ version }) {
               )}
 
               <div className="rc-foot">
-                <button className="btn-brew" onClick={() => setGuide(r)} disabled={!r.pour_steps}>▶ 开始冲</button>
+                {view === 'tool' ? (
+                  <button className="btn-brew" onClick={() => toggleOpen(r.id)}>
+                    {isOpen ? '收起' : '展开看图'}
+                  </button>
+                ) : (
+                  <button className="btn-brew" onClick={() => setGuide(r)} disabled={!r.pour_steps}>▶ 开始冲</button>
+                )}
                 <button
                   className={"rc-more" + (menuId === r.id ? " on" : "")}
                   aria-label="更多操作"
@@ -263,7 +301,7 @@ export default function Recipes({ version }) {
               {menuId === r.id && (
                 <div className="rc-menu">
                   <button onClick={() => { move(r.id, -1); }} disabled={i === 0}>↑ 上移</button>
-                  <button onClick={() => { move(r.id, 1); }} disabled={i === rows.length - 1}>↓ 下移</button>
+                  <button onClick={() => { move(r.id, 1); }} disabled={i === visible.length - 1}>↓ 下移</button>
                   <button onClick={() => {
                     setF({ ...r, bean_id: r.bean_id ?? '' });
                     setOpen(true); setMenuId(null);

@@ -543,3 +543,19 @@ button.small { min-height: 40px; padding: 0 14px; }
 .g-chip:active { opacity: 0.7; }
 .g-set-sub { flex-wrap: wrap; gap: 7px; }
 .g-chip--sm { flex: 1 1 auto; min-width: 62px; padding: 8px 10px; font-size: 12px; }
+
+/* 配方 / 工具 分段切换 */
+.seg {
+  display: flex; gap: 4px; margin: 10px 0 0;
+  padding: 4px; border-radius: 12px;
+  background: var(--accent-soft);
+}
+.seg button {
+  flex: 1; padding: 8px 0; font-size: 14px; font-weight: 600;
+  background: transparent; color: #8A5A20; border-radius: 9px;
+  box-shadow: none;
+}
+.seg button.on {
+  background: #fff; color: var(--accent);
+  box-shadow: 0 1px 3px rgba(90, 50, 20, 0.12);
+}
