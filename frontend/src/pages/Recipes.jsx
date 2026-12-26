@@ -234,9 +234,11 @@ export default function Recipes({ version }) {
         visible.map((r, i) => {
           const isOpen = expanded.has(r.id);
           const peek = (r.notes || r.pour_steps || '').split('\n').map((x) => x.trim()).filter(Boolean)[0] || '';
-          const sub = [r.bean_name, r.grind_setting, r.water_temp ? `${r.water_temp}℃` : null,
-            r.dose_g ? `${r.dose_g}g/${r.water_g}g` : null,
-            r.target_seconds ? fmtSeconds(r.target_seconds) : null].filter(Boolean).join(' · ');
+          const sub = view === 'tool'
+            ? (r.bean_name || '')
+            : [r.bean_name, r.grind_setting, r.water_temp ? `${r.water_temp}℃` : null,
+              r.dose_g ? `${r.dose_g}g/${r.water_g}g` : null,
+              r.target_seconds ? fmtSeconds(r.target_seconds) : null].filter(Boolean).join(' · ');
           return (
             <div
               className="card recipe-card"
