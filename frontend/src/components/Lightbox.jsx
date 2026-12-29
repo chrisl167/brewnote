@@ -9,7 +9,7 @@ const DOUBLE_MS = 260; // 判断双击的最大间隔，也是单击延迟执行
 /**
  * 全屏看图层：图片横向排成轨道，手指拖动时整条轨道跟手移动，
  * 松手按位移量吸附到上一张/下一张，不够则回弹。
- * 点图片、点空白、点叉、按 Esc 都走同一个收起动画再真正卸载。
+ * 点图片、点空白、按 Esc 都走同一个收起动画再真正卸载（不放右上角叉号，免得挡画面）。
  * 也支持两侧箭头、键盘 ← →；纵向手势交还给滚动，长图能上下看。
  * 双指捏合可放大到 5 倍，放大后单指拖动平移，缩回 1 倍才恢复翻页。
  */
@@ -420,11 +420,6 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
       className={closing ? 'lightbox is-closing' : 'lightbox'}
       onClick={onBoxClick}
     >
-      <button
-        className="lightbox-close"
-        onClick={(e) => { e.stopPropagation(); requestClose(); }}
-        aria-label="关闭"
-      >×</button>
 
       <div
         className="lb-track"

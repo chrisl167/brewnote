@@ -194,7 +194,11 @@ export default function Guide({ recipe, onClose }) {
   }
 
   function toggle() {
-    if (doneAll) return
+    // 冲煮结束后主按钮显示「已结束」，点它直接关闭冲煮界面
+    if (doneAll) {
+      onClose?.()
+      return
+    }
     if (running) {
       baseRef.current = elapsedRef.current
       setRunning(false)
