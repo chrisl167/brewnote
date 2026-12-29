@@ -4,6 +4,7 @@ const TR = 'transform 280ms cubic-bezier(0.22, 0.61, 0.36, 1)';
 const CLOSE_MS = 240; // 收起动画时长，需与 styles.css 里 .lightbox 的过渡时长一致
 const MAX_SCALE = 5;
 const SNAP = 1.06; // 松手时低于这个倍数就弹回原大小
+const DOUBLE_MS = 260; // 判断双击的最大间隔，也是单击延迟执行的时长
 
 /**
  * 全屏看图层：图片横向排成轨道，手指拖动时整条轨道跟手移动，
@@ -36,6 +37,9 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
   const zoom = useRef({ s: 1, tx: 0, ty: 0 });
   const gest = useRef({ mode: null, x: 0, y: 0, dx: 0, tx0: 0, ty0: 0, s0: 1, d0: 1, px: 0, py: 0, o0: null });
   const afterSwipe = useRef(false);
+  const tapTimer = useRef(null);
+  const lastTapAt = useRef(0);
+  const tapPos = useRef({ x: 0, y: 0 });
 
   const slideAt = (k) => {
     const el = trackRef.current;
@@ -96,6 +100,7 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
   // 所有关闭入口都走这里：先播收起动画，动画结束再通知父组件卸载
   const requestClose = () => {
     if (closingRef.current) return;
+    clearTapTimer();
     const el = trackRef.current;
     // 收起轨迹要按原尺寸算，先把放大归零并强制重排，免得 rect 带着 3 倍缩放
     if (el && (zoom.current.s > 1.01 || zoom.current.tx || zoom.current.ty)) {
@@ -129,6 +134,7 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
 
   useEffect(() => () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
+    if (tapTimer.current) clearTimeout(tapTimer.current);
   }, []);
 
   // 把轨道移到"第 ti 张 + px 像素"的位置
@@ -173,6 +179,7 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
 
     const onStart = (e) => {
       if (closingRef.current) return;
+      clearTapTimer(); // 手指落下可能准备滑动，取消上一次单击挂起的关闭动作
       const g = gest.current;
       afterSwipe.current = false;
       if (e.touches.length >= 2) {
@@ -332,20 +339,61 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
     };
   }, []);
 
-  // 拖动/捏合结束后浏览器还会补一个 click，别让它把灯箱关掉；
-  // 放大状态下单击先缩回原大小，再点才关
-  const onBoxClick = () => {
+  // 双击缩放到最大（以点击处为焦点），再双击缩回原大小
+  const zoomToMax = (clientX, clientY) => {
+    const img = imgAt(iRef.current);
+    if (!img) return;
+    const r = img.getBoundingClientRect();
+    const { s, tx, ty } = zoom.current;
+    // 图片未变换时的中心点：rect 中心减去当前平移量
+    const cx = r.left + r.width / 2 - tx;
+    const cy = r.top + r.height / 2 - ty;
+    const s2 = MAX_SCALE;
+    const k = s2 / s;
+    const nx = (clientX - cx) * (1 - k) + tx * k;
+    const ny = (clientY - cy) * (1 - k) + ty * k;
+    const c = clampPan(s2, nx, ny);
+    zoom.current = { s: s2, tx: c.tx, ty: c.ty };
+    applyZoom(true);
+  };
+
+  const clearTapTimer = () => {
+    if (tapTimer.current) {
+      clearTimeout(tapTimer.current);
+      tapTimer.current = null;
+    }
+  };
+
+  // 拖动/捏合结束后浏览器还会补一个 click，吞掉。
+  // 单击延迟 260ms 执行：这 260ms 内再来一下就算双击（放大到最大 / 缩回），不关闭灯箱
+  const onBoxClick = (e) => {
     if (closingRef.current) return;
     if (afterSwipe.current) {
       afterSwipe.current = false;
+      clearTapTimer();
+      lastTapAt.current = 0;
       return;
     }
-    if (zoom.current.s > 1.01) {
-      settleBack();
-      afterSwipe.current = true;
+    const now = Date.now();
+    const near = Math.hypot((e.clientX || 0) - tapPos.current.x, (e.clientY || 0) - tapPos.current.y) < 60;
+    if (now - lastTapAt.current < DOUBLE_MS && near) {
+      clearTapTimer();
+      lastTapAt.current = 0;
+      if (zoom.current.s > 1.01) settleBack();
+      else zoomToMax(e.clientX || window.innerWidth / 2, e.clientY || window.innerHeight / 2);
+      afterSwipe.current = true; // 吞掉紧接着补发的第三次合成事件
       return;
     }
-    requestClose();
+    clearTapTimer();
+    lastTapAt.current = now;
+    tapPos.current = { x: e.clientX || 0, y: e.clientY || 0 };
+    tapTimer.current = setTimeout(() => {
+      tapTimer.current = null;
+      lastTapAt.current = 0;
+      if (closingRef.current) return;
+      if (zoom.current.s > 1.01) settleBack();
+      else requestClose();
+    }, DOUBLE_MS);
   };
 
   useEffect(() => {
