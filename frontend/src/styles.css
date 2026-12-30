@@ -679,3 +679,12 @@ button.small { min-height: 40px; padding: 0 14px; }
 .bn-f-next { margin-top: 6px; padding: 9px 12px; background: var(--accent-soft); border-radius: 10px; font-size: 13px; color: #7A4E1A; }
 .bn-ops { display: flex; gap: 8px; margin-top: 8px; }
 .bn-ops .danger { color: #B04A36; }
+
+/* 左上角品牌设计元素：V60 滤杯徽章 + 双色字标 */
+.brand { display: inline-flex; align-items: center; gap: 10px; font-size: 23px; font-weight: 800; letter-spacing: -0.02em; }
+.brand-mark {
+  width: 35px; height: 35px; border-radius: 11px; background: var(--ink);
+  display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 3px 8px rgba(43, 30, 22, 0.18); flex: none;
+}
+.brand-em { color: var(--accent); }
