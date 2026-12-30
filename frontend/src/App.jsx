@@ -35,7 +35,7 @@ export default function App() {
       <div className="header">
         <h1 className="brand">
           <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" width="25" height="25" fill="none" style="display:block">
+            <svg viewBox="0 0 32 32" width="25" height="25" fill="none" >
               <path d="M13.2 6.6c.8-1 .8-1.9 0-2.8M17.8 6.6c.8-1 .8-1.9 0-2.8" stroke="#B87333" strokeWidth="1.9" strokeLinecap="round"/>
               <path d="M7 11h18l-4.8 7.8h-8.4L7 11Z" stroke="#2B1E16" strokeWidth="2.1" strokeLinejoin="round"/>
               <path d="M6 11h20" stroke="#B87333" strokeWidth="2.4" strokeLinecap="round"/>
