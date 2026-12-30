@@ -688,3 +688,7 @@ button.small { min-height: 40px; padding: 0 14px; }
   box-shadow: 0 3px 8px rgba(43, 30, 22, 0.18); flex: none;
 }
 .brand-em { color: var(--accent); }
+
+/* 标题一体化微调：去方块底，图标与字标同排紧贴 */
+.brand { gap: 7px; letter-spacing: -0.03em; }
+.brand-mark { width: auto; height: auto; background: transparent; box-shadow: none; border-radius: 0; }

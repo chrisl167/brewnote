@@ -35,11 +35,12 @@ export default function App() {
       <div className="header">
         <h1 className="brand">
           <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" width="23" height="23" fill="none">
-              <path d="M13 7.2c.9-1.1.9-2 0-3.1M17.5 7.2c.9-1.1.9-2 0-3.1" stroke="#D89A5B" strokeWidth="1.6" strokeLinecap="round"/>
-              <path d="M6.5 10.5h19l-5.4 8.5h-8.2L6.5 10.5Z" stroke="#F4EDE3" strokeWidth="1.8" strokeLinejoin="round"/>
-              <path d="M5.5 10.5h21" stroke="#D89A5B" strokeWidth="2.2" strokeLinecap="round"/>
-              <path d="M11.2 19l1.2 3.8h7.2l1.2-3.8M9.5 24.8h13" stroke="#F4EDE3" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+            <svg viewBox="0 0 32 32" width="25" height="25" fill="none" style="display:block">
+              <path d="M13.2 6.6c.8-1 .8-1.9 0-2.8M17.8 6.6c.8-1 .8-1.9 0-2.8" stroke="#B87333" strokeWidth="1.9" strokeLinecap="round"/>
+              <path d="M7 11h18l-4.8 7.8h-8.4L7 11Z" stroke="#2B1E16" strokeWidth="2.1" strokeLinejoin="round"/>
+              <path d="M6 11h20" stroke="#B87333" strokeWidth="2.4" strokeLinecap="round"/>
+              <path d="M11.5 18.8l1.1 3.6h6.8l1.1-3.6" stroke="#2B1E16" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M8 25.2h16" stroke="#B87333" strokeWidth="2.2" strokeLinecap="round"/>
             </svg>
           </span>
           <span className="brand-word">Brew<span className="brand-em">Note</span></span>
