@@ -17,6 +17,8 @@ const TABS = [
 export default function App() {
   const [token, setToken] = useState(getToken());
   const [tab, setTab] = useState('brews');
+  const [brewView, setBrewView] = useState(() => localStorage.getItem('bn_brew_view') || 'gallery');
+  const switchView = (v) => { setBrewView(v); localStorage.setItem('bn_brew_view', v); };
   const [sheet, setSheet] = useState(null);
   const [version, setVersion] = useState(0);
 
@@ -32,11 +34,10 @@ export default function App() {
     <div className="app">
       <div className="header">
         <h1>BrewNote</h1>
-        <span className="sub">
-          冲煮日志 ·{' '}
+        <div className="header-right">
           <a
             href="#logout"
-            className="tiny"
+            className="tiny logout-a"
             onClick={(e) => {
               e.preventDefault();
               localStorage.removeItem('bn_token');
@@ -45,11 +46,19 @@ export default function App() {
           >
             退出
           </a>
-        </span>
+          {tab === 'brews' ? (
+            <div className="view-switch" role="group" aria-label="记录视图切换">
+              <button type="button" className={brewView === 'gallery' ? 'on' : ''} onClick={() => switchView('gallery')}>图鉴</button>
+              <button type="button" className={brewView === 'scale' ? 'on' : ''} onClick={() => switchView('scale')}>刻度</button>
+            </div>
+          ) : (
+            <span className="sub">冲煮日志</span>
+          )}
+        </div>
       </div>
 
       {tab === 'brews' && (
-        <Brews version={version} onCopy={(b) => setSheet({ initial: b, copy: true })} onEdit={(b) => setSheet({ initial: b })} />
+        <Brews version={version} view={brewView} onCopy={(b) => setSheet({ initial: b, copy: true })} onEdit={(b) => setSheet({ initial: b })} />
       )}
       {tab === 'beans' && <Beans version={version} />}
       {tab === 'recipes' && <Recipes version={version} />}

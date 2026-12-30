@@ -1,34 +1,270 @@
-import { useEffect, useState } from 'react';
-import { api, fmtSeconds, parsePhotos } from '../api';
-import PhotoGrid from '../components/PhotoGrid';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api, fmtSeconds, parsePhotos, VIEW_LABEL } from '../api';
+import Lightbox from '../components/Lightbox';
 
-function ScoreBars({ b }) {
-  const items = [
-    ['酸', b.acidity],
-    ['甜', b.sweetness],
-    ['苦', b.bitterness],
-    ['涩', b.astringency],
-  ];
+const DIMS = [
+  ['酸', 'acidity'],
+  ['甜', 'sweetness'],
+  ['苦', 'bitterness'],
+  ['涩', 'astringency'],
+  ['回甘', 'aftertaste'],
+];
+
+function shortBean(name) {
+  return String(name || '未选豆子')
+    .replace(/山姆\s*/g, '')
+    .replace(/Member's\s*Mark\s*/gi, '')
+    .replace(/辛鹿\s*/g, '')
+    .trim() || name || '未选豆子';
+}
+
+function shortTag(recipeName, beanName) {
+  const r = String(recipeName || '');
+  if (r.includes('冰球')) return '冰球';
+  if (r.includes('冰') || r.includes('冰冲')) return '冰冲';
+  if (r.includes('奶咖') || r.includes('欧蕾')) return '奶咖';
+  if (r.includes('热')) return '热冲';
+  return '';
+}
+
+function firstSentence(text, max = 56) {
+  const clean = String(text || '')
+    .replace(/【[^】]*】/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return '';
+  const idx = clean.indexOf('。');
+  const seg = idx > 0 ? clean.slice(0, idx) : clean;
+  return seg.length > max ? seg.slice(0, max) + '…' : seg;
+}
+
+function summaryOf(b) {
+  const ov = String(b.overall_note || '');
+  if (ov) {
+    const segs = ov.split(/(?=【)/).filter((s) => s.trim());
+    const pick =
+      segs.find((s) => s.includes('【风味判读】') || s.includes('【补充口味')) ||
+      segs.find((s) => !s.startsWith('【粉床】')) ||
+      segs[0];
+    const t = firstSentence(pick);
+    if (t) return t;
+  }
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 14px', marginTop: 10 }}>
-      {items.map(([name, v]) => (
-        <div key={name}>
-          <div className="row between">
-            <span className="tiny">{name}</span>
-            <span className="tiny">{v ?? '—'}</span>
-          </div>
-          <div className="bar">
-            <i style={{ width: `${((v || 0) / 5) * 100}%` }} />
-          </div>
-        </div>
-      ))}
+    firstSentence(String(b.anchor_note || '').replace(/^用户原话：/, '')) ||
+    firstSentence(b.next_change) ||
+    '这次还没写判读，点展开补充。'
+  );
+}
+
+function paramLine(b) {
+  const parts = [];
+  if (b.grind_setting) parts.push(b.grind_setting);
+  if (b.water_temp != null) parts.push(`${b.water_temp}℃`);
+  if (b.dose_g != null && b.water_g != null) parts.push(`${b.dose_g}/${b.water_g}g`);
+  else if (b.dose_g != null) parts.push(`${b.dose_g}g`);
+  if (b.withdraw_seconds != null) parts.push(`撤 ${fmtSeconds(b.withdraw_seconds)}`);
+  return parts.join(' · ') || '参数未记';
+}
+
+function fmtDay(brewedAt) {
+  const s = String(brewedAt || '');
+  if (!s) return '';
+  const today = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const tStr = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+  const hm = s.slice(11, 16);
+  if (s.slice(0, 10) === tStr) return `今天 ${hm}`;
+  return s.slice(5, 10).replace('-', '/') + ` ${hm}`;
+}
+
+function ScorePills({ b }) {
+  const items = [
+    ['甜', b.sweetness],
+    ['酸', b.acidity],
+    ['涩', b.astringency],
+    ['苦', b.bitterness],
+    ['回甘', b.aftertaste],
+  ].filter(([, v]) => v != null && v !== '');
+  if (!items.length) return <div className="bn-noscore">未打分 · 参数记录杯</div>;
+  return (
+    <div className="bn-pills">
+      {items.map(([k, v]) => {
+        const cls = k === '回甘' ? (Number(v) >= 3 ? 'bn-pill hot' : 'bn-pill hg') : k === '涩' && Number(v) >= 3 ? 'bn-pill warn' : 'bn-pill';
+        return (
+          <span className={cls} key={k}>
+            {k} <b>{v}</b>
+          </span>
+        );
+      })}
     </div>
   );
 }
 
-export default function Brews({ version, onCopy, onEdit }) {
+function ScaleBars({ b }) {
+  return (
+    <div className="bn-cols">
+      {DIMS.map(([lab, key]) => {
+        const v = b[key];
+        const has = v != null && v !== '';
+        const isHui = key === 'aftertaste';
+        const pct = has ? (Number(v) / 5) * 100 : 0;
+        return (
+          <div className="bn-col" key={key}>
+            <div className={`bn-cv${!has ? ' none' : isHui && Number(v) >= 3 ? ' hi' : ''}`}>{has ? v : '·'}</div>
+            <div className="bn-trk">
+              {has && <i className={isHui ? 'dot hui' : 'dot'} style={{ bottom: `${pct}%` }} />}
+            </div>
+            <div className={`bn-cl${isHui ? ' hi' : ''}`}>{lab}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function BrewCard({ b, view, onCopy, onEdit, onRemove }) {
+  const photos = useMemo(() => parsePhotos(b), [b]);
+  const [expanded, setExpanded] = useState(false);
+  const [zoom, setZoom] = useState(null);
+  const [origin, setOrigin] = useState(null);
+  const refs = useRef({});
+
+  const openAt = (idx) => {
+    if (idx == null || idx < 0) return;
+    const el = refs.current[idx];
+    setOrigin(el ? el.getBoundingClientRect() : null);
+    setZoom(idx);
+  };
+  const changeIndex = (idx) => {
+    const el = refs.current[idx];
+    if (el) setOrigin(el.getBoundingClientRect());
+    setZoom(idx);
+  };
+
+  const topIdx = photos.findIndex((p) => p.view === 'top');
+  const mainIdx = topIdx >= 0 ? topIdx : 0;
+  const frontIdx = photos.findIndex((p) => p.view === 'front');
+  const secondIdx = frontIdx >= 0 && frontIdx !== mainIdx ? frontIdx : photos.findIndex((_, i) => i !== mainIdx);
+
+  const summary = summaryOf(b);
+  const tag = shortTag(b.recipe_name, b.bean_name);
+
+  return (
+    <div className={`bn-card${view === 'scale' ? ' scale' : ''}`}>
+      {view === 'gallery' ? (
+        <>
+          <div className="bn-r1">
+            <div className="bn-titlewrap">
+              <span className="bn-name">{shortBean(b.bean_name)}</span>
+              {tag && <span className="bn-tag">{tag}</span>}
+            </div>
+            <span className="bn-time">{fmtDay(b.brewed_at)}</span>
+          </div>
+          <div className="bn-mid">
+            {photos.length > 0 && (
+              <button
+                type="button"
+                className="bn-ph"
+                ref={(el) => { refs.current[mainIdx] = el; }}
+                onClick={() => openAt(mainIdx)}
+                aria-label="看粉床大图"
+              >
+                <img src={photos[mainIdx].src} alt="粉床" />
+                {photos.length > 1 && <span className="bn-cnt">{photos.length} 图</span>}
+              </button>
+            )}
+            <div className="bn-info">
+              <div className="bn-param">{paramLine(b)}</div>
+              <ScorePills b={b} />
+              <div className="bn-sum">{summary}</div>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="bn-h2">
+            <div>
+              <div className="bn-name2">
+                {shortBean(b.bean_name)} <span className="bn-t2">{fmtDay(b.brewed_at)}</span>
+              </div>
+              <div className="bn-sb">{paramLine(b)}</div>
+            </div>
+            <div className="bn-rt">
+              <span className="bn-rl">回甘</span>
+              <span className="bn-rv">{b.aftertaste != null && b.aftertaste !== '' ? b.aftertaste : '—'}</span>
+            </div>
+          </div>
+          <ScaleBars b={b} />
+          <div className="bn-concl">{summary}</div>
+          {photos.length > 0 && (
+            <div className="bn-ths">
+              <button
+                type="button"
+                ref={(el) => { refs.current[mainIdx] = el; }}
+                onClick={() => openAt(mainIdx)}
+                aria-label="看粉床俯视"
+              >
+                <img src={photos[mainIdx].src} alt="俯视" />
+                {VIEW_LABEL[photos[mainIdx].view] && <span>{VIEW_LABEL[photos[mainIdx].view]}</span>}
+              </button>
+              {secondIdx >= 0 && (
+                <button
+                  type="button"
+                  ref={(el) => { refs.current[secondIdx] = el; }}
+                  onClick={() => openAt(secondIdx)}
+                  aria-label="看粉床平视"
+                >
+                  <img src={photos[secondIdx].src} alt="平视" />
+                  {VIEW_LABEL[photos[secondIdx].view] && <span>{VIEW_LABEL[photos[secondIdx].view]}</span>}
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      <div className="bn-ft">
+        <button type="button" className="bn-again" onClick={() => onCopy(b)}>照这杯冲</button>
+        <button type="button" className="bn-exp" onClick={() => setExpanded((v) => !v)}>
+          {expanded ? '收起 ▴' : '完整记录 ▾'}
+        </button>
+      </div>
+
+      {expanded && (
+        <div className="bn-full">
+          {b.anchor_note && <p className="bn-f-anchor">{b.anchor_note}</p>}
+          {b.overall_note && <p className="bn-f-ov">{b.overall_note}</p>}
+          {b.actual_steps && b.actual_steps !== b.overall_note && (
+            <p className="bn-f-muted">冲煮记录：{b.actual_steps}</p>
+          )}
+          {b.next_change && (
+            <div className="bn-f-next"><b>下次改：</b>{b.next_change}</div>
+          )}
+          <div className="bn-ops">
+            <button type="button" className="small ghost" onClick={() => onEdit(b)}>修改</button>
+            <button type="button" className="small ghost danger" onClick={() => onRemove(b.id)}>删除</button>
+          </div>
+        </div>
+      )}
+
+      {zoom != null && photos.length > 0 && (
+        <Lightbox
+          photos={photos.map((p) => p.src)}
+          labels={photos.map((p) => VIEW_LABEL[p.view] || '')}
+          index={zoom}
+          origin={origin}
+          onClose={() => setZoom(null)}
+          onIndex={changeIndex}
+        />
+      )}
+    </div>
+  );
+}
+
+export default function Brews({ version, view = 'gallery', onCopy, onEdit }) {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
+  const [beanFilter, setBeanFilter] = useState('all');
 
   const load = () =>
     api('/brews')
@@ -45,6 +281,15 @@ export default function Brews({ version, onCopy, onEdit }) {
     load();
   }
 
+  const beanOptions = useMemo(() => {
+    const map = new Map();
+    (rows || []).forEach((b) => {
+      const key = b.bean_id || b.bean_name || 'none';
+      if (!map.has(key)) map.set(key, shortBean(b.bean_name));
+    });
+    return [...map.entries()];
+  }, [rows]);
+
   if (err) return <p className="empty">{err}</p>;
   if (!rows) return <p className="empty">加载中…</p>;
   if (!rows.length)
@@ -56,51 +301,42 @@ export default function Brews({ version, onCopy, onEdit }) {
       </div>
     );
 
+  const shown = beanFilter === 'all' ? rows : rows.filter((b) => (b.bean_id || b.bean_name || 'none') === beanFilter);
+
   return (
     <>
-      <h2 className="section">最近 {rows.length} 杯</h2>
-      {rows.map((b) => (
-        <div className="card" key={b.id}>
-          <div className="row between">
-            <div>
-              <span className="strong">{b.bean_name || '未选豆子'}</span>
-              <div className="tiny">
-                {(b.brewed_at || '').slice(5, 16)} · {b.grind_setting || '—'} · {b.water_temp ?? '—'}℃ ·{' '}
-                {b.dose_g ?? '—'}g/{b.water_g ?? '—'}g
-              </div>
-            </div>
-            <div style={{ textAlign: 'right' }}>
-              <div className="strong" style={{ fontSize: 17 }}>{fmtSeconds(b.withdraw_seconds)}</div>
-              <div className="tiny">撤杯</div>
-            </div>
-          </div>
-
-          <ScoreBars b={b} />
-
-          {b.anchor_note && <p className="tiny" style={{ margin: '10px 0 0' }}>锚：{b.anchor_note}</p>}
-          {b.overall_note && <p style={{ margin: '6px 0 0', fontSize: 14 }}>{b.overall_note}</p>}
-
-          {b.next_change && (
-            <div
-              style={{
-                marginTop: 10, padding: '9px 12px', background: 'var(--accent-soft)',
-                borderRadius: 10, fontSize: 13, color: '#7A4E1A',
-              }}
+      {beanOptions.length > 1 && (
+        <div className="bn-chips">
+          <button type="button" className={`bn-chip${beanFilter === 'all' ? ' on' : ''}`} onClick={() => setBeanFilter('all')}>
+            全部 {rows.length}
+          </button>
+          {beanOptions.map(([k, label]) => (
+            <button
+              type="button"
+              key={k}
+              className={`bn-chip${beanFilter === k ? ' on' : ''}`}
+              onClick={() => setBeanFilter(k)}
             >
-              <b>下次改：</b>
-              {b.next_change}
-            </div>
-          )}
-
-          <PhotoGrid photos={parsePhotos(b)} alt="粉床" />
-
-          <div className="row" style={{ marginTop: 10 }}>
-            <button className="small ghost" onClick={() => onCopy(b)}>照这杯再来</button>
-            <button className="small ghost" onClick={() => onEdit(b)}>修改</button>
-            <button className="small ghost" onClick={() => remove(b.id)}>删除</button>
-          </div>
+              {label}
+            </button>
+          ))}
         </div>
-      ))}
+      )}
+
+      {shown.length === 0 ? (
+        <p className="empty">这个豆子还没有记录。</p>
+      ) : (
+        shown.map((b) => (
+          <BrewCard
+            key={b.id}
+            b={b}
+            view={view}
+            onCopy={onCopy}
+            onEdit={onEdit}
+            onRemove={remove}
+          />
+        ))
+      )}
     </>
   );
 }
