@@ -42,7 +42,7 @@ function initialVoiceOn() {
 }
 
 // 冲煮引导：全屏 step-by-step + 同步计时器 + 换段提示音 + 语音播报（可盲冲）
-export default function Guide({ recipe, onClose }) {
+export default function Guide({ recipe, onClose, origin }) {
   const { steps, total } = useMemo(
     () => parsePourSteps(recipe.pour_steps, recipe.target_seconds),
     [recipe]
@@ -62,7 +62,11 @@ export default function Guide({ recipe, onClose }) {
   const [voice, setVoice] = useState(initialVoiceOn) // 语音自动播报开关（默认开，独立记忆）
   const [voiceRate, setVoiceRate] = useState(1.05)
   const [speaking, setSpeaking] = useState(false)
+  const [closing, setClosing] = useState(false)
   const listRef = useRef(null)
+  const wrapRef = useRef(null)
+  const closeTimer = useRef(null)
+  const closingRef = useRef(false)
   const synthOK = typeof window !== 'undefined' && 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance !== 'undefined'
 
   const elapsedRef = useRef(0)
@@ -117,8 +121,9 @@ export default function Guide({ recipe, onClose }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 退出页面时强制停止语音，防止「人走了它还在念」
+  // 退出页面时清理关闭定时器并强制停止语音，防止「人走了它还在念」
   useEffect(() => () => {
+    clearTimeout(closeTimer.current)
     try { window.speechSynthesis?.cancel() } catch { /* noop */ }
   }, [])
 
@@ -295,9 +300,32 @@ export default function Guide({ recipe, onClose }) {
     }
   }
 
+  // 统一关闭入口（✕ / 已结束 / 点空白类）：先播 240ms 收回原按钮位置的收起动画，再通知父组件卸载
   function handleClose() {
+    if (closingRef.current) return
+    closingRef.current = true
+    setClosing(true)
     stopSpeak()
-    onClose?.()
+    if (running) {
+      baseRef.current = elapsedRef.current
+      setRunning(false)
+    }
+    const el = wrapRef.current
+    if (el) {
+      const rect = el.getBoundingClientRect()
+      if (origin && origin.width > 0) {
+        const dx = (origin.left + origin.width / 2) - (rect.left + rect.width / 2)
+        const dy = (origin.top + origin.height / 2) - (rect.top + rect.height / 2)
+        const s = Math.min(0.5, Math.max(0.12, origin.width / Math.max(1, rect.width)))
+        el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${s.toFixed(3)})`
+        el.style.borderRadius = '28px'
+      } else {
+        // 没有来源坐标时向中心轻微内缩收起
+        el.style.transform = 'translate3d(0px, 0px, 0) scale(0.82)'
+        el.style.borderRadius = '28px'
+      }
+    }
+    closeTimer.current = setTimeout(() => { onClose?.() }, 250)
   }
 
   function toggleVoice() {
@@ -318,10 +346,9 @@ export default function Guide({ recipe, onClose }) {
   }
 
   function toggle() {
-    // 冲煮结束后主按钮显示「已结束」，点它直接关闭冲煮界面
+    // 冲煮结束后主按钮显示「已结束」，点它播收起动画关闭冲煮界面
     if (doneAll) {
-      stopSpeak()
-      onClose?.()
+      handleClose()
       return
     }
     if (running) {
@@ -379,7 +406,7 @@ export default function Guide({ recipe, onClose }) {
   const remain = cur ? Math.max(0, cur.end - elapsed) : 0
 
   return (
-    <div className="g-wrap">
+    <div ref={wrapRef} className={`g-wrap${closing ? ' g-wrap--closing' : ''}`}>
       <div className="g-head">
         <button className="g-ico" onClick={toggleFull} title="全屏">{full ? '⤡' : '⤢'}</button>
         <div className="g-title">

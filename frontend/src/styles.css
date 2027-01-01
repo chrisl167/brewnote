@@ -389,7 +389,18 @@ button.small { min-height: 40px; padding: 0 14px; }
   background: #17110C; color: #FFF6EA; overflow: hidden;
   display: flex; flex-direction: column;
   padding: calc(10px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
+  transform-origin: 50% 50%;
+  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 240ms ease-in, border-radius 240ms ease, box-shadow 240ms ease;
+  will-change: transform, opacity;
 }
+/* 关闭收起动画：面板缩回原「开始冲」按钮并淡出，内部文字先快速淡掉防拖影 */
+.g-wrap--closing { opacity: 0; pointer-events: none; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); }
+.g-wrap--closing .g-head,
+.g-wrap--closing .g-bar,
+.g-wrap--closing .g-body,
+.g-wrap--closing .g-foot,
+.g-wrap--closing .g-set,
+.g-wrap--closing .g-list { opacity: 0; transition: opacity 110ms ease; }
 .g-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; min-width: 0; }
 .g-ico {
   background: rgba(255, 255, 255, 0.1); color: #fff; border-radius: 10px;

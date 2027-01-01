@@ -33,6 +33,7 @@ export default function Recipes({ version }) {
   const [expanded, setExpanded] = useState(() => new Set());
   const [menuId, setMenuId] = useState(null);
   const dragId = useRef(null);
+  const guideOriginRef = useRef(null); // 记录点开的「开始冲」按钮位置，供关闭时飞回
 
   function toggleOpen(id) {
     setExpanded((prev) => {
@@ -330,7 +331,7 @@ export default function Recipes({ version }) {
                     {isOpen ? '收起' : '展开看图'}
                   </button>
                 ) : (
-                  <button className="btn-brew" onClick={() => setGuide(r)} disabled={!r.pour_steps}>▶ 开始冲</button>
+                  <button className="btn-brew" onClick={(e) => { guideOriginRef.current = e.currentTarget.getBoundingClientRect(); setGuide(r); }} disabled={!r.pour_steps}>▶ 开始冲</button>
                 )}
                 <button
                   className={"rc-more" + (menuId === r.id ? " on" : "")}
@@ -360,7 +361,7 @@ export default function Recipes({ version }) {
         })
       )}
 
-      {guide && <Guide recipe={guide} onClose={() => setGuide(null)} />}
+      {guide && <Guide recipe={guide} origin={guideOriginRef.current} onClose={() => setGuide(null)} />}
     </>
   );
 }
