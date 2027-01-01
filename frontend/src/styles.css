@@ -157,13 +157,18 @@ button:disabled { opacity: 0.5; }
   padding: 0; margin: 0;
   display: flex; flex-direction: column;
   touch-action: none;
-  animation: lb-in 240ms ease-out;
-  transition: opacity 480ms cubic-bezier(0.4, 0, 0.35, 1);
+  animation: lb-in 220ms ease-out;
+  transition: opacity 420ms linear; /* 黑底匀速淡出：飞行中途保持暗底不透出亮页面，落地时刚好淡到 0 */
 }
-/* 收起：480ms 柔和淡出，同时内联 fly transform 驱动图片朝原缩略图缓慢飞回 */
+/* 收起：整层 380ms 匀速淡出，图片由内联 FLIP transform 精确飞回原缩略图 */
 .lightbox.is-closing {
   opacity: 0;
   pointer-events: none;
+}
+.lightbox.is-closing .lightbox-count,
+.lightbox.is-closing .lightbox-nav {
+  opacity: 0;
+  transition: opacity 120ms linear;
 }
 @keyframes lb-in {
   from { opacity: 0; }
@@ -185,7 +190,7 @@ button:disabled { opacity: 0.5; }
   display: block; width: 100%; height: 100%; max-width: none; max-height: 100%;
   object-fit: contain;
   margin: 0; border-radius: 0;
-  transition: transform 480ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: transform 420ms cubic-bezier(0.4, 0, 0.2, 1);
   /* 双指缩放：以图片中心为基准放大，并禁掉长按选图/弹菜单 */
   transform-origin: center center;
   -webkit-user-select: none; user-select: none;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 const TR = 'transform 280ms cubic-bezier(0.22, 0.61, 0.36, 1)';
-const CLOSE_MS = 480; // 收起动画时长，需与 styles.css 里 .lightbox 的过渡时长一致（放慢柔和飞回）
+const CLOSE_MS = 420; // 收起动画时长，需与 styles.css 里 .lightbox 的透明度过渡时长一致（缓入缓出自然节奏）
 const MAX_SCALE = 5;
 const SNAP = 1.06; // 松手时低于这个倍数就弹回原大小
 const DOUBLE_MS = 220; // 判断双击的最大间隔，也是单击延迟执行关闭的时长
@@ -24,7 +24,6 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
   const closeTimer = useRef(null);
   const closingRef = useRef(false);
   const [closing, setClosing] = useState(false);
-  const [fly, setFly] = useState(null);
 
   const iRef = useRef(i);
   const nRef = useRef(n);
@@ -97,35 +96,35 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
     };
   };
 
-  // 所有关闭入口都走这里：先播收起动画，动画结束再通知父组件卸载
+  // 所有关闭入口都走这里：照片 FLIP 精确飞回原缩略图矩形，黑底匀速同步淡出，落地无缝交接给缩略图后再卸载
   const requestClose = () => {
     if (closingRef.current) return;
     clearTapTimer();
+    closingRef.current = true;
     const el = trackRef.current;
-    // 收起轨迹要按原尺寸算，先把放大归零并强制重排，免得 rect 带着 3 倍缩放
-    if (el && (zoom.current.s > 1.01 || zoom.current.tx || zoom.current.ty)) {
-      Array.from(el.querySelectorAll('img')).forEach((im) => {
-        im.style.transition = 'none';
-        im.style.transform = '';
-      });
-      zoom.current = { s: 1, tx: 0, ty: 0 };
-      void el.offsetWidth;
-    }
-    // 收起方向要合理：朝刚才点开的那张缩略图飞回去
     const slide = el && el.children && el.children[i];
     const img = slide && slide.querySelector('img');
-    let tf = 'scale(0.94)';
-    if (img && origin && origin.width > 0) {
+    if (img) {
+      // 关键：清掉 resetZoom/捏合缩放留下的内联 transition:'none'，否则图片会瞬移到落点、只剩背景淡出
+      img.style.transition = 'none';
+      img.style.transform = '';
+      zoom.current = { s: 1, tx: 0, ty: 0 };
+      void img.offsetWidth; // 强制重排，先提交无变换的起始矩形
       const r = img.getBoundingClientRect();
-      if (r.width > 0) {
-        const s = Math.min(1, Math.max(0.1, origin.width / r.width));
-        const cx = origin.left + origin.width / 2 - (r.left + r.width / 2);
-        const cy = origin.top + origin.height / 2 - (r.top + r.height / 2);
-        tf = `translate(${Math.round(cx)}px, ${Math.round(cy)}px) scale(${s.toFixed(3)})`;
+      let tf = 'scale(0.92)';
+      if (origin && origin.width > 0 && origin.height > 0 && r.width > 0 && r.height > 0) {
+        const sx = origin.width / r.width;
+        const sy = origin.height / r.height;
+        const tx = origin.left + origin.width / 2 - (r.left + r.width / 2);
+        const ty = origin.top + origin.height / 2 - (r.top + r.height / 2);
+        tf = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
       }
+      // 下一帧再挂过渡与目标 transform，确保浏览器从基准帧开始插值（不被合并成瞬移）
+      requestAnimationFrame(() => {
+        img.style.transition = 'transform 420ms cubic-bezier(0.4, 0, 0.2, 1)';
+        img.style.transform = tf;
+      });
     }
-    setFly(tf);
-    closingRef.current = true;
     setClosing(true);
     closeTimer.current = setTimeout(() => onClose(), CLOSE_MS);
   };
@@ -439,7 +438,6 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
             <img
               src={src}
               alt={labels && labels[k] ? `放大查看（${labels[k]}）` : '放大查看'}
-              style={closing && fly ? { transform: fly } : undefined}
             />
           </div>
         ))}

@@ -493,6 +493,25 @@ export default function Guide({ recipe, onClose, origin }) {
     setRunning(false)
   }
 
+  // 最后一步点「下步」：直接跳到总目标末尾进入「冲完了」，方便测试结束态或接着退出，不再卡在最后一步
+  function nextStep() {
+    if (doneAll) return
+    if (idx < steps.length - 1) {
+      goTo(idx + 1)
+      return
+    }
+    stopSpeak()
+    baseRef.current = total
+    elapsedRef.current = total
+    warnedIdx.current = -1
+    lastIdx.current = -1
+    doneFired.current = false
+    doneSpokenRef.current = false
+    setElapsed(total)
+    setJumpKey((k) => k + 1)
+    setRunning(false)
+  }
+
   const pct = Math.min(100, (elapsed / total) * 100)
   const remain = cur ? Math.max(0, cur.end - elapsed) : 0
 
@@ -655,7 +674,7 @@ export default function Guide({ recipe, onClose, origin }) {
           <div className="g-ctrl">
             <button onClick={() => goTo(Math.max(0, idx - 1))} disabled={idx <= 0}>上步</button>
             <button className="g-main" onClick={toggle}>{running ? '暂停' : doneAll ? '已结束' : '开始'}</button>
-            <button onClick={() => goTo(Math.min(steps.length - 1, idx + 1))} disabled={doneAll}>下步</button>
+            <button onClick={nextStep} disabled={doneAll}>下步</button>
           </div>
         </div>
       </div>
