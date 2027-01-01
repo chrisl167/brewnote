@@ -146,6 +146,15 @@ function BrewCard({ b, view, onCopy, onEdit, onRemove }) {
   const frontIdx = photos.findIndex((p) => p.view === 'front');
   const secondIdx = frontIdx >= 0 && frontIdx !== mainIdx ? frontIdx : photos.findIndex((_, i) => i !== mainIdx);
 
+  // 统一缩略图顺序：图一（俯视优先）固定在第 0 位、图二在第 1 位；
+  // 缩略图渲染、点击索引、Lightbox 图片数组、收起落点全部用同一份顺序，点图一打开就是 1/2。
+  const orderedPhotos = useMemo(() => {
+    if (!photos.length) return [];
+    const second = secondIdx >= 0 && secondIdx !== mainIdx ? secondIdx : -1;
+    const rest = photos.filter((_, idx) => idx !== mainIdx && idx !== second);
+    return [photos[mainIdx], ...(second >= 0 ? [photos[second]] : []), ...rest];
+  }, [photos, mainIdx, secondIdx]);
+
   const summary = summaryOf(b);
   const tag = shortTag(b.recipe_name, b.bean_name);
 
@@ -196,26 +205,26 @@ function BrewCard({ b, view, onCopy, onEdit, onRemove }) {
           </div>
           <ScaleBars b={b} />
           <div className="bn-concl">{summary}</div>
-          {photos.length > 0 && (
+          {orderedPhotos.length > 0 && (
             <div className="bn-ths">
               <button
                 type="button"
-                ref={(el) => { refs.current[mainIdx] = el; }}
-                onClick={() => openAt(mainIdx)}
-                aria-label="看粉床俯视"
+                ref={(el) => { refs.current[0] = el; }}
+                onClick={() => openAt(0)}
+                aria-label={`看粉床图一 ${VIEW_LABEL[orderedPhotos[0].view] || ''}`}
               >
-                <img src={photos[mainIdx].src} alt="俯视" />
-                {VIEW_LABEL[photos[mainIdx].view] && <span>{VIEW_LABEL[photos[mainIdx].view]}</span>}
+                <img src={orderedPhotos[0].src} alt={VIEW_LABEL[orderedPhotos[0].view] || '图一'} />
+                {VIEW_LABEL[orderedPhotos[0].view] && <span>{VIEW_LABEL[orderedPhotos[0].view]}</span>}
               </button>
-              {secondIdx >= 0 && (
+              {orderedPhotos.length > 1 && (
                 <button
                   type="button"
-                  ref={(el) => { refs.current[secondIdx] = el; }}
-                  onClick={() => openAt(secondIdx)}
-                  aria-label="看粉床平视"
+                  ref={(el) => { refs.current[1] = el; }}
+                  onClick={() => openAt(1)}
+                  aria-label={`看粉床图二 ${VIEW_LABEL[orderedPhotos[1].view] || ''}`}
                 >
-                  <img src={photos[secondIdx].src} alt="平视" />
-                  {VIEW_LABEL[photos[secondIdx].view] && <span>{VIEW_LABEL[photos[secondIdx].view]}</span>}
+                  <img src={orderedPhotos[1].src} alt={VIEW_LABEL[orderedPhotos[1].view] || '图二'} />
+                  {VIEW_LABEL[orderedPhotos[1].view] && <span>{VIEW_LABEL[orderedPhotos[1].view]}</span>}
                 </button>
               )}
             </div>
@@ -247,10 +256,10 @@ function BrewCard({ b, view, onCopy, onEdit, onRemove }) {
         </div>
       )}
 
-      {zoom != null && photos.length > 0 && (
+      {zoom != null && orderedPhotos.length > 0 && (
         <Lightbox
-          photos={photos.map((p) => p.src)}
-          labels={photos.map((p) => VIEW_LABEL[p.view] || '')}
+          photos={orderedPhotos.map((p) => p.src)}
+          labels={orderedPhotos.map((p) => VIEW_LABEL[p.view] || '')}
           index={zoom}
           origin={origin}
           onClose={() => setZoom(null)}

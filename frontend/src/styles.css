@@ -149,26 +149,21 @@ button:disabled { opacity: 0.5; }
   height: auto; object-fit: contain; background: #fdfbf7;
 }
 
-/* 大图查看层：可滚动，长图也能看全 */
+/* 大图查看层：100% 满屏纯黑画布，图片最大化完整展示（不裁切粉床），四边无留白、无圆角黑边 */
 .lightbox {
-  position: fixed; inset: 0; z-index: 999;
-  /* 图居中后上下会露出底层的记录文字，遮罩用不透明深色，看着干净 */
-  background: #17100a;
-  overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
-  /* 左右不留内边距：留白挪进每张幻灯片，保证相邻图完全落在视口外 */
-  padding: 22px 0 24px;
-  /* 纵向居中：图在屏幕正中间，长图超出时靠 auto margin 贴顶仍可滚动 */
+  position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 999;
+  background: #000;
+  overflow: hidden;
+  padding: 0; margin: 0;
   display: flex; flex-direction: column;
-  animation: lb-in 170ms ease-out;
-  transition: opacity 240ms ease;
+  touch-action: none;
+  animation: lb-in 240ms ease-out;
+  transition: opacity 480ms cubic-bezier(0.4, 0, 0.35, 1);
 }
-/* 收起：整层淡出，图片同时轻轻往里收一点，别一下消失 */
+/* 收起：480ms 柔和淡出，同时内联 fly transform 驱动图片朝原缩略图缓慢飞回 */
 .lightbox.is-closing {
   opacity: 0;
   pointer-events: none;
-}
-.lightbox.is-closing .lb-slide img {
-  transform: scale(0.94);
 }
 @keyframes lb-in {
   from { opacity: 0; }
@@ -176,20 +171,21 @@ button:disabled { opacity: 0.5; }
 }
 /* 图片横向排成一条轨道，拖动时整条跟着走 */
 .lb-track {
-  display: flex; width: 100%;
-  margin: auto 0;
-  touch-action: pan-y; will-change: transform;
+  display: flex; width: 100%; height: 100%;
+  margin: 0;
+  touch-action: none; will-change: transform;
 }
-/* 每张幻灯片占满一屏宽，左右各让出 14px 作为图的留白 */
+/* 每张幻灯片占满整屏，不留左右留白 */
 .lb-slide {
-  flex: 0 0 100%; width: 100%; min-width: 100%;
-  box-sizing: border-box; padding: 0 14px;
-  display: flex; align-items: center;
+  flex: 0 0 100%; width: 100%; min-width: 100%; height: 100%;
+  box-sizing: border-box; padding: 0;
+  display: flex; align-items: center; justify-content: center;
 }
 .lb-slide img {
-  display: block; width: 100%; max-width: 760px;
-  margin: 0 auto; border-radius: 10px;
-  transition: transform 240ms cubic-bezier(0.4, 0, 0.2, 1);
+  display: block; width: 100%; height: 100%; max-width: none; max-height: 100%;
+  object-fit: contain;
+  margin: 0; border-radius: 0;
+  transition: transform 480ms cubic-bezier(0.22, 0.61, 0.36, 1);
   /* 双指缩放：以图片中心为基准放大，并禁掉长按选图/弹菜单 */
   transform-origin: center center;
   -webkit-user-select: none; user-select: none;
@@ -197,11 +193,7 @@ button:disabled { opacity: 0.5; }
   -webkit-user-drag: none;
   backface-visibility: hidden;
 }
-.lightbox img {
-  display: block; width: 100%; max-width: 760px;
-  margin: 0 auto; border-radius: 10px;
-}
-/* 多图左右翻 */
+/* 多图左右翻（触屏窄屏直接隐藏侧箭头，改左右滑切图，避免箭头挡住点图关闭） */
 .lightbox-nav {
   position: fixed; top: 50%; transform: translateY(-50%); z-index: 1000;
   width: 40px; height: 62px; border: none; cursor: pointer;
@@ -212,10 +204,14 @@ button:disabled { opacity: 0.5; }
 }
 .lightbox-nav.prev { left: 8px; }
 .lightbox-nav.next { right: 8px; }
+@media (max-width: 640px), (pointer: coarse) {
+  .lightbox-nav { display: none; }
+}
 .lightbox-count {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px; z-index: 1000;
-  font-size: 12px; color: #fff; background: rgba(255, 255, 255, 0.16);
-  padding: 5px 12px; border-radius: 999px; backdrop-filter: blur(6px);
+  font-size: 12px; color: rgba(255, 255, 255, 0.78); background: rgba(0, 0, 0, 0.35);
+  padding: 5px 12px; border-radius: 999px;
+  pointer-events: none; /* 不拦截点击，点到底部标签也算点空白正常关闭 */
 }
 
 /* 九宫格式小缩略图墙：平时小方块，点开才看大图 */
@@ -390,17 +386,17 @@ button.small { min-height: 40px; padding: 0 14px; }
   display: flex; flex-direction: column;
   padding: calc(10px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
   transform-origin: 50% 50%;
-  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 240ms ease-in, border-radius 240ms ease, box-shadow 240ms ease;
+  transition: transform 480ms cubic-bezier(0.22, 0.61, 0.36, 1), opacity 480ms cubic-bezier(0.4, 0, 0.4, 1), border-radius 480ms ease, box-shadow 480ms ease;
   will-change: transform, opacity;
 }
-/* 关闭收起动画：面板缩回原「开始冲」按钮并淡出，内部文字先快速淡掉防拖影 */
-.g-wrap--closing { opacity: 0; pointer-events: none; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); }
+/* 关闭收起动画：480ms 面板慢慢缩回原「开始冲」按钮并柔和淡出；内部内容用前 55% 时段渐隐防拖影 */
+.g-wrap--closing { opacity: 0; pointer-events: none; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45); }
 .g-wrap--closing .g-head,
-.g-wrap--closing .g-bar,
+.g-wrap--closing .g-seek,
 .g-wrap--closing .g-body,
 .g-wrap--closing .g-foot,
 .g-wrap--closing .g-set,
-.g-wrap--closing .g-list { opacity: 0; transition: opacity 110ms ease; }
+.g-wrap--closing .g-list { opacity: 0; transition: opacity 260ms ease-out; }
 .g-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; min-width: 0; }
 .g-ico {
   background: rgba(255, 255, 255, 0.1); color: #fff; border-radius: 10px;
@@ -411,6 +407,15 @@ button.small { min-height: 40px; padding: 0 14px; }
 .g-params { display: flex; gap: 10px; font-size: 11px; color: #B7A594; margin-top: 2px; flex-wrap: wrap; }
 .g-bar { height: 4px; background: rgba(255, 255, 255, 0.12); border-radius: 2px; overflow: hidden; flex: none; }
 .g-bar > i { display: block; height: 100%; background: #E8A55C; transition: width 0.1s linear; }
+/* 可拖动进度条热区：视觉仍是细条，触摸热区上下各扩 12px（共约 28px），按住松手顺滑不丢手势 */
+.g-seek { position: relative; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; flex: none; padding: 12px 0; margin: -8px 0; }
+.g-seek .g-bar, .g-seek .g-ring { position: relative; overflow: visible; }
+.g-seek .g-bar > i, .g-seek .g-ring > i { border-radius: inherit; position: relative; }
+.g-seek .g-bar > i::after, .g-seek .g-ring > i::after {
+  content: ''; position: absolute; right: -4px; top: 50%; transform: translateY(-50%);
+  width: 10px; height: 10px; border-radius: 50%; background: #FFF6EA;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); opacity: 0.88;
+}
 .g-body {
   flex: 1; display: flex; flex-direction: column; gap: 14px;
   /* safe center：内容超出时退回顶部对齐，避免展开步骤后时钟被裁掉 */
@@ -433,6 +438,7 @@ button.small { min-height: 40px; padding: 0 14px; }
 .g-remain-l { text-align: center; font-size: 11px; color: #9C8B7A; margin-top: 1px; }
 .g-ring { height: 6px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; margin: 8px 10px 0; overflow: hidden; }
 .g-ring > i { display: block; height: 100%; background: #8FD3A6; transition: width 0.15s linear; }
+.g-seek .g-ring { margin: 8px 10px 0; }
 .g-ctrl { display: flex; gap: 10px; margin-top: 16px; }
 .g-ctrl button { flex: 1 1 0; min-width: 0; white-space: nowrap; background: rgba(255, 255, 255, 0.1); color: #fff; padding: 13px 4px; font-size: 14px; }
 .g-ctrl .g-main { flex: 1.3 1 0; background: #E8A55C; color: #2B1A0B; font-size: 19px; font-weight: 700; }

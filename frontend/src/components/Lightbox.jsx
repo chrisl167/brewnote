@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
 const TR = 'transform 280ms cubic-bezier(0.22, 0.61, 0.36, 1)';
-const CLOSE_MS = 240; // 收起动画时长，需与 styles.css 里 .lightbox 的过渡时长一致
+const CLOSE_MS = 480; // 收起动画时长，需与 styles.css 里 .lightbox 的过渡时长一致（放慢柔和飞回）
 const MAX_SCALE = 5;
 const SNAP = 1.06; // 松手时低于这个倍数就弹回原大小
-const DOUBLE_MS = 260; // 判断双击的最大间隔，也是单击延迟执行的时长
+const DOUBLE_MS = 220; // 判断双击的最大间隔，也是单击延迟执行关闭的时长
 
 /**
  * 全屏看图层：图片横向排成轨道，手指拖动时整条轨道跟手移动，
@@ -179,15 +179,18 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
 
     const onStart = (e) => {
       if (closingRef.current) return;
-      clearTapTimer(); // 手指落下可能准备滑动，取消上一次单击挂起的关闭动作
+      // 注意：手指一落下不能取消上一次单击挂起的关闭！否则轻点后 220ms 内手指再碰一下就永远关不掉。
+      // 只有确认开始拖动/捏合（在 onMove 里）或真的进入双指缩放时才取消关闭计时。
       const g = gest.current;
-      afterSwipe.current = false;
       if (e.touches.length >= 2) {
+        clearTapTimer();
+        afterSwipe.current = true;
         beginPinch(e.touches);
         return;
       }
       const t = e.touches[0];
       if (!t) return;
+      afterSwipe.current = false; // 单指新一次触摸复位滑动标记；注意不动 tapTimer（不取消上一次单击关闭）
       g.mode = zoom.current.s > 1.01 ? 'pan' : null;
       g.x = t.clientX;
       g.y = t.clientY;
@@ -199,6 +202,7 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
     const onMove = (e) => {
       if (closingRef.current) return;
       const g = gest.current;
+      if (e.touches.length >= 2) clearTapTimer();
 
       // 双指：捏合缩放，以两指中点为焦点
       if (e.touches.length >= 2) {
@@ -234,9 +238,13 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
       }
       if (g.mode === 'pinch') return; // 两指抬起一指，这一下不当作拖动
 
-      if (nRef.current < 2) return;
+      if (nRef.current < 2) {
+        if (Math.hypot(t.clientX - g.x, t.clientY - g.y) > 12) clearTapTimer();
+        return;
+      }
       const dx = t.clientX - g.x;
       const dy = t.clientY - g.y;
+      if (Math.hypot(dx, dy) > 12) clearTapTimer();
 
       // 首次判定方向：横向为主才接管，纵向为主就交还给浏览器滚动
       if (!g.mode) {
@@ -365,7 +373,7 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
   };
 
   // 拖动/捏合结束后浏览器还会补一个 click，吞掉。
-  // 单击延迟 260ms 执行：这 260ms 内再来一下就算双击（放大到最大 / 缩回），不关闭灯箱
+  // 单击延迟 220ms 执行关闭：这 220ms 内再来一下就算双击（放大到最大 / 缩回），不关闭灯箱
   const onBoxClick = (e) => {
     if (closingRef.current) return;
     if (afterSwipe.current) {
@@ -391,8 +399,7 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
       tapTimer.current = null;
       lastTapAt.current = 0;
       if (closingRef.current) return;
-      if (zoom.current.s > 1.01) settleBack();
-      else requestClose();
+      requestClose();
     }, DOUBLE_MS);
   };
 

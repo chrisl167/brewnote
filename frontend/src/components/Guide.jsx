@@ -81,6 +81,10 @@ export default function Guide({ recipe, onClose, origin }) {
   const seqRef = useRef(0) // 每次重置 +1，用来区分新一轮冲煮里的同名步骤
   const lastSpeakKeyRef = useRef('')
   const doneSpokenRef = useRef(false)
+  const scrubbingRef = useRef(false) // 手指正在拖进度条：暂停计时跳字覆盖、提示音与自动朗读
+  const scrubRangeRef = useRef([0, 1]) // 本次拖动对应的时间区间（秒）
+  const barRectRef = useRef(null) // 本次拖动的进度条宽度基准
+  const lastScrubEndRef = useRef(0) // 刚松手拖动完，吞掉随后的合成 click 防误触空白退出
 
   useEffect(() => {
     elapsedRef.current = elapsed
@@ -133,6 +137,7 @@ export default function Guide({ recipe, onClose, origin }) {
     const anchor = performance.now()
     const base = baseRef.current
     const id = setInterval(() => {
+      if (scrubbingRef.current) return
       setElapsed(base + (performance.now() - anchor) / 1000)
     }, 100)
     return () => clearInterval(id)
@@ -219,7 +224,7 @@ export default function Guide({ recipe, onClose, origin }) {
 
   // 换段提示音
   useEffect(() => {
-    if (!running) return
+    if (!running || scrubbingRef.current) return
     if (idx === -1) return
     if (lastIdx.current === -1) {
       lastIdx.current = idx
@@ -235,7 +240,7 @@ export default function Guide({ recipe, onClose, origin }) {
   // 段末最后 3 秒轻提示
   const tick = Math.floor(elapsed)
   useEffect(() => {
-    if (!running || !cur) return
+    if (!running || !cur || scrubbingRef.current) return
     const remain = cur.end - elapsed
     if (remain > 0 && remain <= 3 && warnedIdx.current !== idx) {
       warnedIdx.current = idx
@@ -247,7 +252,7 @@ export default function Guide({ recipe, onClose, origin }) {
 
   // 计时自然走到下一段时自动播报（手动开始/跳步已在点击回调里播过并登记 key，不会重念）
   useEffect(() => {
-    if (!running || !voiceRef.current || !cur || doneAll) return
+    if (!running || !voiceRef.current || !cur || doneAll || scrubbingRef.current) return
     const key = `${seqRef.current}:${idx}`
     if (lastSpeakKeyRef.current === key) return
     lastSpeakKeyRef.current = key
@@ -259,7 +264,7 @@ export default function Guide({ recipe, onClose, origin }) {
 
   // 结束
   useEffect(() => {
-    if (!doneAll || doneFired.current) return
+    if (!doneAll || doneFired.current || scrubbingRef.current) return
     doneFired.current = true
     setRunning(false)
     if (!muted) cueDone()
@@ -300,7 +305,7 @@ export default function Guide({ recipe, onClose, origin }) {
     }
   }
 
-  // 统一关闭入口（✕ / 已结束 / 点空白类）：先播 240ms 收回原按钮位置的收起动画，再通知父组件卸载
+  // 统一关闭入口（✕ / 已结束 / 冲完点空白）：先播约 480ms 收回原按钮位置的收起动画，再通知父组件卸载
   function handleClose() {
     if (closingRef.current) return
     closingRef.current = true
@@ -325,8 +330,94 @@ export default function Guide({ recipe, onClose, origin }) {
         el.style.borderRadius = '28px'
       }
     }
-    closeTimer.current = setTimeout(() => { onClose?.() }, 250)
+    closeTimer.current = setTimeout(() => { onClose?.() }, 490)
   }
+
+  // 冲完了之后点屏幕空白处（非按钮、非面板、非进度条）也走收起动画退出
+  function onWrapClick(e) {
+    if (!doneAll || closingRef.current || scrubbingRef.current) return
+    if (Date.now() - lastScrubEndRef.current < 350) return
+    const t = e.target
+    if (t && typeof t.closest === 'function' && t.closest('button, a, input, .g-set, .g-list, .g-bar, .g-ring')) return
+    handleClose()
+  }
+
+  // —— 进度条手指拖动（像视频进度条：按住左右拉，松手从新时间继续计时）——
+  function timeFromClientX(clientX, range) {
+    const rect = barRectRef.current
+    if (!rect || rect.width <= 0) return range[0]
+    const rawRatio = (clientX - rect.left) / rect.width
+    const snapped = rawRatio <= 0.005 ? 0 : rawRatio >= 0.995 ? 1 : rawRatio // 两端各 0.5% 吸附，推到头必达起点/终点
+    const ratio = Math.max(0, Math.min(1, snapped))
+    return range[0] + (range[1] - range[0]) * ratio
+  }
+
+  function applyScrubAt(clientX) {
+    const t = timeFromClientX(clientX, scrubRangeRef.current)
+    baseRef.current = t
+    elapsedRef.current = t
+    warnedIdx.current = -1
+    doneFired.current = false
+    doneSpokenRef.current = false
+    setElapsed(t)
+  }
+
+  function startScrub(kind, e) {
+    if (closingRef.current) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    e.stopPropagation()
+    scrubbingRef.current = true
+    stopSpeak()
+    barRectRef.current = e.currentTarget.getBoundingClientRect()
+    if (kind === 'seg' && cur) {
+      // 本段条：拖到头前留 0.05s 余量，停在「本段最后 1 秒」附近而不直接跳进下一段
+      scrubRangeRef.current = [cur.start, Math.max(cur.start, cur.end - 0.05)]
+    } else {
+      scrubRangeRef.current = [0, total]
+    }
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* noop */ }
+    applyScrubAt(e.clientX)
+  }
+
+  function moveScrub(e) {
+    if (!scrubbingRef.current) return
+    e.stopPropagation()
+    applyScrubAt(e.clientX)
+  }
+
+  function endScrub(e) {
+    if (!scrubbingRef.current) return
+    e.stopPropagation()
+    applyScrubAt(e.clientX)
+    scrubbingRef.current = false
+    lastScrubEndRef.current = Date.now()
+    try { e.currentTarget.releasePointerCapture?.(e.pointerId) } catch { /* noop */ }
+    const t = baseRef.current
+    // 重启计时区间基准（正在跑就接着新时间跑，暂停就停在新时间）
+    setJumpKey((k) => k + 1)
+    const targetIdx = steps.findIndex((s) => t < s.end)
+    const realIdx = targetIdx === -1 ? steps.length - 1 : targetIdx
+    lastIdx.current = targetIdx === -1 ? -1 : realIdx
+    lastSpeakKeyRef.current = `${seqRef.current}:${realIdx}`
+    const step = steps[realIdx]
+    if (t >= total) {
+      doneFired.current = true
+      doneSpokenRef.current = true
+      setRunning(false)
+      if (voiceRef.current) speakText(DONE_SPEECH)
+      else if (!muted) cueDone()
+    } else if (running && voiceRef.current && step) {
+      if (step.end - step.start < 4) speakText('继续')
+      else speakStepNow(step, realIdx)
+    }
+  }
+
+  const seekProps = (kind) => ({
+    onPointerDown: (e) => startScrub(kind, e),
+    onPointerMove: moveScrub,
+    onPointerUp: endScrub,
+    onPointerCancel: endScrub,
+  })
 
   function toggleVoice() {
     const next = !voice
@@ -406,7 +497,7 @@ export default function Guide({ recipe, onClose, origin }) {
   const remain = cur ? Math.max(0, cur.end - elapsed) : 0
 
   return (
-    <div ref={wrapRef} className={`g-wrap${closing ? ' g-wrap--closing' : ''}`}>
+    <div ref={wrapRef} className={`g-wrap${closing ? ' g-wrap--closing' : ''}`} onClick={onWrapClick}>
       <div className="g-head">
         <button className="g-ico" onClick={toggleFull} title="全屏">{full ? '⤡' : '⤢'}</button>
         <div className="g-title">
@@ -490,7 +581,18 @@ export default function Guide({ recipe, onClose, origin }) {
         </div>
       )}
 
-      <div className="g-bar"><i style={{ width: `${pct}%` }} /></div>
+      <div
+        className="g-seek g-seek--total"
+        {...seekProps('total')}
+        role="slider"
+        aria-label="总进度（可拖动）"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(total)}
+        aria-valuenow={Math.round(elapsed)}
+        title="按住左右拖动调整冲煮进度"
+      >
+        <div className="g-bar"><i style={{ width: `${pct}%` }} /></div>
+      </div>
 
       <div className={"g-body" + (showList ? " g-body--dim" : "")}>
         <div className="g-left">
@@ -534,8 +636,19 @@ export default function Guide({ recipe, onClose, origin }) {
             <>
               <div className="g-remain" data-low={remain <= 3 ? '1' : '0'}>{Math.ceil(remain)}</div>
               <div className="g-remain-l">本段还剩（秒）</div>
-              <div className="g-ring">
-                <i style={{ width: `${Math.min(100, (1 - remain / Math.max(1, cur.end - cur.start)) * 100)}%` }} />
+              <div
+                className="g-seek g-seek--seg"
+                {...seekProps('seg')}
+                role="slider"
+                aria-label="本段进度（可拖动）"
+                aria-valuemin={0}
+                aria-valuemax={Math.round(cur.end - cur.start)}
+                aria-valuenow={Math.round(cur.end - remain)}
+                title="按住左右拖动调整本段秒数"
+              >
+                <div className="g-ring">
+                  <i style={{ width: `${Math.min(100, (1 - remain / Math.max(1, cur.end - cur.start)) * 100)}%` }} />
+                </div>
               </div>
             </>
           )}
