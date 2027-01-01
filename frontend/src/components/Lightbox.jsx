@@ -314,6 +314,8 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
       g.t0 = performance.now();
       g.moved = false;
       g.dx = 0;
+      g.vx = 0;
+      g.trail = [{ x: t.clientX, t: g.lastMoveT }];
       g.tx0 = zoom.current.tx;
       g.ty0 = zoom.current.ty;
     };
@@ -391,10 +393,10 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
       const dx = t.clientX - g.x;
       const dy = t.clientY - g.y;
 
-      // 首次判定方向：横向为主才接管，纵向为主就交还给浏览器滚动
+      // 首次判定方向：横向意图放宽（5px 即响应、允许轻微斜滑），减少起步发涩
       if (!g.mode) {
-        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-        g.mode = Math.abs(dx) > Math.abs(dy) * 1.1 ? 'x' : 'y';
+        if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+        g.mode = Math.abs(dx) > Math.abs(dy) * 0.85 ? 'x' : 'y';
       }
       if (g.mode !== 'x') {
         // 纵向滚动过就说明手指不是在点，别再让松手把灯箱关掉
@@ -404,9 +406,14 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
 
       const cur = iRef.current;
       const total = nRef.current;
-      // 已经到头还继续往外拖时加阻尼
+      const now = performance.now();
+      g.lastMoveT = now;
+      if (!g.trail) g.trail = [];
+      g.trail.push({ x: t.clientX, t: now });
+      while (g.trail.length > 2 && now - g.trail[0].t > 100) g.trail.shift();
+      // 已经到头还继续往外拖时加阻尼（0.32→0.45，边缘回弹阻力更轻）
       let px = dx;
-      if ((cur === 0 && dx > 0) || (cur === total - 1 && dx < 0)) px = dx * 0.32;
+      if ((cur === 0 && dx > 0) || (cur === total - 1 && dx < 0)) px = dx * 0.45;
       g.dx = px;
       moveTo(cur, px, false);
       afterSwipe.current = Math.abs(px) > 12;
@@ -481,12 +488,20 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
       const total = nRef.current;
       const el = trackRef.current;
       const w = el ? el.clientWidth : window.innerWidth;
-      const th = Math.max(56, Math.min(120, w * 0.2)); // 大约 1/5 屏宽，最少 56px
+      const th = Math.max(36, Math.min(80, w * 0.12)); // 约 12% 屏宽（390px 约 47px），比原来 78px 轻很多
       const dx = g.dx;
+      // 用松手前最近 100ms 轨迹算平均横向速度（兼容系统合并 touchmove 与抬手前轻微减速）
+      const endT = performance.now();
+      const tr = (g.trail || []).filter(p => endT - p.t <= 100);
+      const tEndPos = e.changedTouches && e.changedTouches[0];
+      if (tEndPos && endT - (g.lastMoveT || 0) < 90) tr.push({ x: tEndPos.clientX, t: endT });
+      let vx = 0;
+      if (tr.length >= 2 && tr[tr.length - 1].t > tr[0].t) vx = (tr[tr.length - 1].x - tr[0].x) / (tr[tr.length - 1].t - tr[0].t);
+      const flick = Math.abs(vx) >= 0.3 && Math.abs(dx) >= 12 && Math.sign(vx) === Math.sign(dx);
       const dir = dx < 0 ? 1 : -1; // 手指往左滑 -> 下一张
       const canGo = cur + dir >= 0 && cur + dir <= total - 1;
 
-      if (Math.abs(dx) >= th && canGo) {
+      if ((Math.abs(dx) >= th || flick) && canGo) {
         moveTo(cur + dir, 0, true); // 顺着手指继续滑到位
         onIndexRef.current(cur + dir);
       } else {
@@ -494,6 +509,8 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
       }
       g.mode = null;
       g.dx = 0;
+      g.vx = 0;
+      g.trail = [];
     };
 
     box.addEventListener('touchstart', onStart, { passive: false });
