@@ -174,8 +174,8 @@ function BrewCard({ b, view, onCopy, onEdit, onRemove }) {
               <button
                 type="button"
                 className="bn-ph"
-                ref={(el) => { refs.current[mainIdx] = el; }}
-                onClick={() => openAt(mainIdx)}
+                ref={(el) => { refs.current[0] = el; }}
+                onClick={() => openAt(0)}
                 aria-label="看粉床大图"
               >
                 <img src={photos[mainIdx].src} alt="粉床" />

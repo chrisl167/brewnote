@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { spring, reducedMotion } from '../utils/motion';
 
 const TR = 'transform 280ms cubic-bezier(0.22, 0.61, 0.36, 1)';
-const CLOSE_MS = 380; // 收起动画时长，需与 styles.css 里 .lightbox 的透明度过渡时长一致（缓入缓出自然节奏）
+const CLICK_CLOSE_MS = 480; // 点击/按键关闭飞行时长
+const CLICK_EASE = 'cubic-bezier(0.33, 0.68, 0.1, 1)'; // 大图等比收缩用均匀推进曲线，避免前100ms爆冲完看起来像闪没
 const MAX_SCALE = 5;
 const MIN_PINCH_SCALE = 0.75; // 双指往内捏的最小视觉倍数（比 1 小很多，捏到最小附近自动收起）
 const PINCH_CLOSE_SCALE = 0.8; // 从原大小附近往里捏到 0.8 倍时自动触发收起
@@ -103,44 +105,150 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
     };
   };
 
-  // 所有关闭入口都走这里（单击、✕/Esc、双指捏到最小自动收起）：
-  // 从当前任何姿态（原大小、放大、捏小中）直接平滑过渡到原缩略图矩形，不先弹回 1 倍，落地无缝交接给缩略图。
-  const requestClose = () => {
+  // 所有关闭入口都走这里：等比缩放（不变形）+ clip-path 精确收敛到缩略图的 cover 裁剪区。
+  // 收尾靠 WAAPI animation.finished（配超时兜底），不再用裸 setTimeout 提前掐断。
+  const finishRef = useRef(null);
+  const requestClose = (opts = {}) => {
     if (closingRef.current) return;
     clearTapTimer();
     closingRef.current = true;
+    const box = boxRef.current;
     const el = trackRef.current;
     const slide = el && el.children && el.children[i];
     const img = slide && slide.querySelector('img');
-    if (img) {
-      const sr = slide.getBoundingClientRect();
-      const natW = img.clientWidth || sr.width;
-      const natH = img.clientHeight || sr.height;
-      // img 居中在 slide 内（flex center），未变换布局中心即 slide 中心，不受当前缩放/平移 transform 干扰
-      const layoutCx = sr.left + sr.width / 2;
-      const layoutCy = sr.top + sr.height / 2;
-      let tf = 'scale(0.85)';
-      if (origin && origin.width > 0 && origin.height > 0 && natW > 0 && natH > 0) {
-        const sx = origin.width / natW;
-        const sy = origin.height / natH;
-        const tx = origin.left + origin.width / 2 - layoutCx;
-        const ty = origin.top + origin.height / 2 - layoutCy;
-        tf = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
-      }
-      // 先清掉捏合过程写的 transition:'none'，紧接着设置过渡与目标 transform（基于当前 inline transform 插值，无瞬移）
-      img.style.transition = 'transform 380ms cubic-bezier(0.4, 0, 0.2, 1)';
-      img.style.transform = tf;
-      zoom.current = { s: 1, tx: 0, ty: 0 };
-    }
     setClosing(true);
-    closeTimer.current = setTimeout(() => onClose(), CLOSE_MS);
+    if (box) { box.style.animation = 'none'; box.style.opacity = '1'; }
+    if (!img) { onClose(); return; }
+
+    const done = () => {
+      if (finishRef.current) return;
+      finishRef.current = true;
+      onClose();
+    };
+
+    // 减少动态效果：只做原位透明度淡出，不做任何位移/缩放/裁切；收尾只靠 animation.finished（完成/取消都会结算）
+    if (reducedMotion() || !box) {
+      const fade = box ? box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' }) : null;
+      (fade ? fade.finished.catch(() => {}) : Promise.resolve()).then(() => done());
+      return;
+    }
+
+    const sr = slide.getBoundingClientRect();
+    const W = img.clientWidth || sr.width || window.innerWidth;
+    const H = img.clientHeight || sr.height || window.innerHeight;
+    const layoutCx = sr.left + sr.width / 2;
+    const layoutCy = sr.top + sr.height / 2;
+
+    let sEnd = 0.2, inL = W * 0.4, inR = W * 0.4, inT = H * 0.4, inB = H * 0.4, rLocalEnd = 0, dxEnd = 0, dyEnd = 0;
+    if (origin && origin.width > 0 && origin.height > 0 && W > 0 && H > 0) {
+      const tw = origin.width, th = origin.height;
+      const tcx = origin.left + tw / 2, tcy = origin.top + th / 2;
+      // 未变换时图片内容（object-fit: contain）的实际显示宽高
+      let cw = W, ch = H;
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        const ratio = img.naturalWidth / img.naturalHeight;
+        cw = Math.min(W, H * ratio);
+        ch = cw / ratio;
+      }
+      // 等比缩放倍率：让照片刚好 cover 缩略图（宽或高至少一边严丝合缝）
+      sEnd = Math.max(tw / cw, th / ch);
+      // 读取原缩略图的 object-position 与圆角，让落地画面与缩略图逐像素对齐（不跳变）
+      let xFrac = 0.5, yFrac = 0.58, thumbR = 9;
+      try {
+        const stack = document.elementsFromPoint(tcx, tcy) || [];
+        const under = stack.find((n) => !box.contains(n) && (n.tagName === 'IMG' || n.closest?.('button')));
+        if (under) {
+          const tImg = under.tagName === 'IMG' ? under : under.querySelector('img');
+          if (tImg) {
+            const pos = getComputedStyle(tImg).objectPosition || '';
+            const parts = pos.trim().split(/\s+/);
+            const parseFrac = (s, def) => {
+              if (!s || s === 'center') return 0.5;
+              if (s === 'left' || s === 'top') return 0;
+              if (s === 'right' || s === 'bottom') return 1;
+              if (s.endsWith('%')) { const v = parseFloat(s) / 100; return Number.isFinite(v) ? v : def; }
+              return def;
+            };
+            if (parts.length >= 2) { xFrac = parseFrac(parts[0], 0.5); yFrac = parseFrac(parts[1], 0.5); }
+          }
+          const rEl = under.closest?.('button') || under;
+          const pr = parseFloat(getComputedStyle(rEl).borderRadius);
+          if (Number.isFinite(pr)) thumbR = pr;
+        }
+      } catch { /* 退回默认中心裁剪 */ }
+
+      const ox = Math.max(0, cw * sEnd - tw);
+      const oy = Math.max(0, ch * sEnd - th);
+      const offX = ox * (xFrac - 0.5); // 缩略图可见中心相对照片中心的屏幕像素偏移（object-position 引起）
+      const offY = oy * (yFrac - 0.5);
+      dxEnd = (tcx - layoutCx) - offX;
+      dyEnd = (tcy - layoutCy) - offY;
+      // clip-path 在 transform 之前的局部坐标系里生效，反推出局部 inset 让缩放后屏幕可见区正好等于缩略图矩形
+      const visLocalW = tw / sEnd, visLocalH = th / sEnd;
+      inL = (W - visLocalW) / 2 + offX / sEnd;
+      inR = (W - visLocalW) / 2 - offX / sEnd;
+      inT = (H - visLocalH) / 2 + offY / sEnd;
+      inB = (H - visLocalH) / 2 - offY / sEnd;
+      rLocalEnd = thumbR / sEnd; // 局部圆角乘以等比 sEnd 后，屏幕圆角正好等于缩略图圆角
+    }
+
+    const s0 = zoom.current.s || 1;
+    const tx0 = zoom.current.tx || 0;
+    const ty0 = zoom.current.ty || 0;
+    // 局部裁切半径随插值变化，圆角与尺寸同步生长
+    const startFrame = {
+      transformOrigin: '50% 50%',
+      transform: `translate3d(${tx0}px, ${ty0}px, 0) scale(${s0})`,
+      clipPath: 'inset(0px 0px 0px 0px round 0px)',
+    };
+    const endFrame = {
+      transformOrigin: '50% 50%',
+      transform: `translate3d(${dxEnd.toFixed(2)}px, ${dyEnd.toFixed(2)}px, 0) scale(${sEnd.toFixed(5)})`,
+      clipPath: `inset(${inT.toFixed(2)}px ${inR.toFixed(2)}px ${inB.toFixed(2)}px ${inL.toFixed(2)}px round ${rLocalEnd.toFixed(1)}px)`,
+    };
+
+    img.style.transition = 'none';
+    let duration = CLICK_CLOSE_MS;
+    let easing = CLICK_EASE;
+    if (opts.fromPinch) {
+      // 手势关闭：承接双指捏合的向内速度（初速度 clamp 保证临界阻尼单调无过冲）
+      const omega = (2 * Math.PI) / 0.44;
+      const v = Math.max(3, Math.min(omega * 0.8, opts.velocity || 0));
+      const sp = spring(0.44, 0, v);
+      duration = sp.duration;
+      easing = sp.easing;
+    }
+    const anim = img.animate([startFrame, endFrame], { duration, easing, fill: 'forwards' });
+    // 只给纯黑背景色退淡（不淡图片本身）：前 28% 保持纯黑防大图叠字，到 80% 进程柔和淡完，尾段正好落进缩略图
+    const bgDur = Math.max(260, Math.round(duration * 0.8));
+    const bgAnim = box.animate(
+      [
+        { backgroundColor: 'rgba(0, 0, 0, 1)', offset: 0 },
+        { backgroundColor: 'rgba(0, 0, 0, 1)', offset: 0.28 },
+        { backgroundColor: 'rgba(0, 0, 0, 0)', offset: 1 },
+      ],
+      { duration: bgDur, easing: 'cubic-bezier(0.33, 0, 0.2, 1)', fill: 'forwards' }
+    );
+    // 入场 220ms 的 lb-in 动画若还在跑会盖住背景，这里确保终态交给 WAAPI 后不会被旧动画回盖
+    Promise.all([anim.finished.catch(() => {}), bgAnim.finished.catch(() => {})]).then(() => done());
   };
   const closeFn = useRef(requestClose);
   closeFn.current = requestClose;
 
-  useEffect(() => () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    if (tapTimer.current) clearTimeout(tapTimer.current);
+  // 无障碍闭环：打开时记录触发元素并聚焦大图，关闭卸载后把焦点还给原缩略图（背景滚锁在下方 effect 里）
+  const restoreFocusRef = useRef(null);
+  useEffect(() => {
+    const prevActive = document.activeElement;
+    restoreFocusRef.current = prevActive && prevActive !== document.body ? prevActive : null;
+    if (boxRef.current) boxRef.current.focus({ preventScroll: true });
+    return () => {
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+      if (tapTimer.current) clearTimeout(tapTimer.current);
+      const target = restoreFocusRef.current;
+      if (target && target.isConnected && typeof target.focus === 'function') {
+        target.focus({ preventScroll: true });
+      }
+    };
   }, []);
 
   // 把轨道移到"第 ti 张 + px 像素"的位置
@@ -175,6 +283,8 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
       g.moved = true; // 双指手势不算单击
       g.d0 = dist(a, b) || 1;
       g.s0 = zoom.current.s;
+      g.lastRawS = g.s0;
+      g.lastRawT = performance.now();
       g.tx0 = zoom.current.tx;
       g.ty0 = zoom.current.ty;
       const m = mid(a, b);
@@ -225,10 +335,26 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
         if (g.s0 <= 1.15 && rawS <= PINCH_CLOSE_SCALE) {
           afterSwipe.current = true;
           clearTapTimer();
+          // 先把图片定格到手指此刻的真实捏合倍数，再带着捏合向内速度起飞（起点零跳变）
+          const nowT = performance.now();
+          const dtS = Math.max(0.008, (nowT - (g.lastRawT || nowT - 16)) / 1000);
+          const vScale = Number.isFinite(g.lastRawS) ? (rawS - g.lastRawS) / dtS : -2; // 负值=正在缩小
+          const startS = Math.max(0.5, rawS);
+          const k0 = startS / g.s0;
+          const tx0 = g.tx0 + (g.px - g.o0.x) * (1 - k0) + (m.x - g.px);
+          const ty0 = g.ty0 + (g.py - g.o0.y) * (1 - k0) + (m.y - g.py);
+          const c0 = clampPan(startS, tx0, ty0);
+          zoom.current = { s: startS, tx: c0.tx, ty: c0.ty };
+          applyZoom(false);
+          // 换算成「每秒走完剩余收拢路程的几分之几」交给弹簧初速度
+          const remain = 0.16 - startS; // 约等于落点缩略图相对屏幕的倍率（负值）
+          const relVel = vScale < 0 ? (vScale / remain) : 0;
           buzz(18);
-          closeFn.current();
+          closeFn.current({ fromPinch: true, velocity: relVel });
           return;
         }
+        g.lastRawS = rawS;
+        g.lastRawT = performance.now();
         let s = Math.max(MIN_PINCH_SCALE, Math.min(MAX_SCALE, rawS));
         const k = s / g.s0;
         // 焦点不漂移 + 两指整体移动带动图片
@@ -469,6 +595,10 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
       ref={boxRef}
       className={closing ? 'lightbox is-closing' : 'lightbox'}
       onClick={onBoxClick}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label ? `大图查看：${label}` : '大图查看'}
+      tabIndex={-1}
     >
 
       <div

@@ -158,11 +158,9 @@ button:disabled { opacity: 0.5; }
   display: flex; flex-direction: column;
   touch-action: none;
   animation: lb-in 220ms ease-out;
-  transition: opacity 380ms linear; /* 黑底匀速淡出：飞行中途保持暗底不透出亮页面，落地时刚好淡到 0 */
 }
-/* 收起：整层 380ms 匀速淡出，图片由内联 FLIP transform 精确飞回原缩略图 */
+/* 收起：黑底背景色与图片飞行由 WAAPI 驱动，父容器本身保持 opacity:1，避免把飞行中的大图也一起淡掉 */
 .lightbox.is-closing {
-  opacity: 0;
   pointer-events: none;
 }
 .lightbox.is-closing .lightbox-count,
@@ -173,6 +171,13 @@ button:disabled { opacity: 0.5; }
 @keyframes lb-in {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+.lightbox:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) {
+  .lightbox { animation: none !important; }
+  .lightbox.is-closing .lightbox-count,
+  .lightbox.is-closing .lightbox-nav { transition: opacity 140ms linear !important; }
+  .lb-slide img { transition: none !important; }
 }
 /* 图片横向排成一条轨道，拖动时整条跟着走 */
 .lb-track {
@@ -190,7 +195,7 @@ button:disabled { opacity: 0.5; }
   display: block; width: 100%; height: 100%; max-width: none; max-height: 100%;
   object-fit: contain;
   margin: 0; border-radius: 0;
-  transition: transform 380ms cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: transform, clip-path;
   /* 双指缩放：以图片中心为基准放大，并禁掉长按选图/弹菜单 */
   transform-origin: center center;
   -webkit-user-select: none; user-select: none;
