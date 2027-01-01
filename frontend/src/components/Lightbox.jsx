@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 
 const TR = 'transform 280ms cubic-bezier(0.22, 0.61, 0.36, 1)';
-const CLOSE_MS = 420; // 收起动画时长，需与 styles.css 里 .lightbox 的透明度过渡时长一致（缓入缓出自然节奏）
+const CLOSE_MS = 380; // 收起动画时长，需与 styles.css 里 .lightbox 的透明度过渡时长一致（缓入缓出自然节奏）
 const MAX_SCALE = 5;
+const MIN_PINCH_SCALE = 0.75; // 双指往内捏的最小视觉倍数（比 1 小很多，捏到最小附近自动收起）
+const PINCH_CLOSE_SCALE = 0.8; // 从原大小附近往里捏到 0.8 倍时自动触发收起
 const SNAP = 1.06; // 松手时低于这个倍数就弹回原大小
-const DOUBLE_MS = 220; // 判断双击的最大间隔，也是单击延迟执行关闭的时长
+const DOUBLE_MS = 120; // 判断双击的最大间隔，也是单击延迟执行关闭的时长（缩短让单击更跟手）
 
 /**
  * 全屏看图层：图片横向排成轨道，手指拖动时整条轨道跟手移动，
@@ -39,6 +41,11 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
   const tapTimer = useRef(null);
   const lastTapAt = useRef(0);
   const tapPos = useRef({ x: 0, y: 0 });
+  const lastTouchTapHandledAt = useRef(0); // 刚在 touchend 里直接处理过点击，忽略随后浏览器补发的合成 click
+  const tapFn = useRef(null);
+
+  // 轻震反馈（Android 支持，iOS/桌面自动静默忽略），让轻点与捏合收起在抬起瞬间就有手感
+  const buzz = (ms) => { try { navigator.vibrate?.(ms) } catch { /* noop */ } }
 
   const slideAt = (k) => {
     const el = trackRef.current;
@@ -96,7 +103,8 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
     };
   };
 
-  // 所有关闭入口都走这里：照片 FLIP 精确飞回原缩略图矩形，黑底匀速同步淡出，落地无缝交接给缩略图后再卸载
+  // 所有关闭入口都走这里（单击、✕/Esc、双指捏到最小自动收起）：
+  // 从当前任何姿态（原大小、放大、捏小中）直接平滑过渡到原缩略图矩形，不先弹回 1 倍，落地无缝交接给缩略图。
   const requestClose = () => {
     if (closingRef.current) return;
     clearTapTimer();
@@ -105,25 +113,24 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
     const slide = el && el.children && el.children[i];
     const img = slide && slide.querySelector('img');
     if (img) {
-      // 关键：清掉 resetZoom/捏合缩放留下的内联 transition:'none'，否则图片会瞬移到落点、只剩背景淡出
-      img.style.transition = 'none';
-      img.style.transform = '';
-      zoom.current = { s: 1, tx: 0, ty: 0 };
-      void img.offsetWidth; // 强制重排，先提交无变换的起始矩形
-      const r = img.getBoundingClientRect();
-      let tf = 'scale(0.92)';
-      if (origin && origin.width > 0 && origin.height > 0 && r.width > 0 && r.height > 0) {
-        const sx = origin.width / r.width;
-        const sy = origin.height / r.height;
-        const tx = origin.left + origin.width / 2 - (r.left + r.width / 2);
-        const ty = origin.top + origin.height / 2 - (r.top + r.height / 2);
+      const sr = slide.getBoundingClientRect();
+      const natW = img.clientWidth || sr.width;
+      const natH = img.clientHeight || sr.height;
+      // img 居中在 slide 内（flex center），未变换布局中心即 slide 中心，不受当前缩放/平移 transform 干扰
+      const layoutCx = sr.left + sr.width / 2;
+      const layoutCy = sr.top + sr.height / 2;
+      let tf = 'scale(0.85)';
+      if (origin && origin.width > 0 && origin.height > 0 && natW > 0 && natH > 0) {
+        const sx = origin.width / natW;
+        const sy = origin.height / natH;
+        const tx = origin.left + origin.width / 2 - layoutCx;
+        const ty = origin.top + origin.height / 2 - layoutCy;
         tf = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
       }
-      // 下一帧再挂过渡与目标 transform，确保浏览器从基准帧开始插值（不被合并成瞬移）
-      requestAnimationFrame(() => {
-        img.style.transition = 'transform 420ms cubic-bezier(0.4, 0, 0.2, 1)';
-        img.style.transform = tf;
-      });
+      // 先清掉捏合过程写的 transition:'none'，紧接着设置过渡与目标 transform（基于当前 inline transform 插值，无瞬移）
+      img.style.transition = 'transform 380ms cubic-bezier(0.4, 0, 0.2, 1)';
+      img.style.transform = tf;
+      zoom.current = { s: 1, tx: 0, ty: 0 };
     }
     setClosing(true);
     closeTimer.current = setTimeout(() => onClose(), CLOSE_MS);
@@ -165,6 +172,7 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
       const [a, b] = touches;
       const r = img.getBoundingClientRect();
       g.mode = 'pinch';
+      g.moved = true; // 双指手势不算单击
       g.d0 = dist(a, b) || 1;
       g.s0 = zoom.current.s;
       g.tx0 = zoom.current.tx;
@@ -193,6 +201,8 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
       g.mode = zoom.current.s > 1.01 ? 'pan' : null;
       g.x = t.clientX;
       g.y = t.clientY;
+      g.t0 = performance.now();
+      g.moved = false;
       g.dx = 0;
       g.tx0 = zoom.current.tx;
       g.ty0 = zoom.current.ty;
@@ -203,15 +213,23 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
       const g = gest.current;
       if (e.touches.length >= 2) clearTapTimer();
 
-      // 双指：捏合缩放，以两指中点为焦点
+      // 双指：捏合缩放，以两指中点为焦点；从原大小附近往里捏到最小自动收起
       if (e.touches.length >= 2) {
         if (g.mode !== 'pinch' && !beginPinch(e.touches)) return;
         if (e.cancelable) e.preventDefault();
         const [a, b] = e.touches;
         const d = dist(a, b);
         const m = mid(a, b);
-        let s = g.s0 * (d / g.d0);
-        s = Math.max(0.85, Math.min(MAX_SCALE, s));
+        const rawS = g.s0 * (d / g.d0);
+        // 只有手势起点接近原大小（<=1.15x）才启用捏到最小收起；已放大很多时捏回 1 倍属于还原缩放，不误关
+        if (g.s0 <= 1.15 && rawS <= PINCH_CLOSE_SCALE) {
+          afterSwipe.current = true;
+          clearTapTimer();
+          buzz(18);
+          closeFn.current();
+          return;
+        }
+        let s = Math.max(MIN_PINCH_SCALE, Math.min(MAX_SCALE, rawS));
         const k = s / g.s0;
         // 焦点不漂移 + 两指整体移动带动图片
         const tx = g.tx0 + (g.px - g.o0.x) * (1 - k) + (m.x - g.px);
@@ -226,24 +244,26 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
       const t = e.touches[0];
       if (!t) return;
 
+      const movedDist = Math.hypot(t.clientX - g.x, t.clientY - g.y);
+      if (movedDist > 10) {
+        g.moved = true;
+        clearTapTimer();
+      }
+
       // 放大状态：单指平移，不再翻页
       if (g.mode === 'pan') {
         if (e.cancelable) e.preventDefault();
         const c = clampPan(zoom.current.s, g.tx0 + (t.clientX - g.x), g.ty0 + (t.clientY - g.y));
         zoom.current = { s: zoom.current.s, tx: c.tx, ty: c.ty };
         applyZoom(false);
-        afterSwipe.current = true;
+        if (g.moved) afterSwipe.current = true;
         return;
       }
       if (g.mode === 'pinch') return; // 两指抬起一指，这一下不当作拖动
 
-      if (nRef.current < 2) {
-        if (Math.hypot(t.clientX - g.x, t.clientY - g.y) > 12) clearTapTimer();
-        return;
-      }
+      if (nRef.current < 2) return;
       const dx = t.clientX - g.x;
       const dy = t.clientY - g.y;
-      if (Math.hypot(dx, dy) > 12) clearTapTimer();
 
       // 首次判定方向：横向为主才接管，纵向为主就交还给浏览器滚动
       if (!g.mode) {
@@ -307,11 +327,27 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
           zoom.current = { s: zoom.current.s, tx: c.tx, ty: c.ty };
           applyZoom(true);
         }
+        if (!g.moved && !afterSwipe.current) {
+          const t0 = e.changedTouches && e.changedTouches[0];
+          if (t0 && tapFn.current) {
+            lastTouchTapHandledAt.current = Date.now();
+            tapFn.current(t0.clientX, t0.clientY);
+          }
+        }
         return;
       }
 
       if (g.mode !== 'x' || nRef.current < 2) {
+        const wasCleanTap = !g.moved && !afterSwipe.current;
         g.mode = null;
+        if (wasCleanTap) {
+          const t0 = e.changedTouches && e.changedTouches[0];
+          if (t0 && tapFn.current) {
+            // 手指抬起即处理点击（不等合成 click），延迟压缩到 135ms，灵敏度更高
+            lastTouchTapHandledAt.current = Date.now();
+            tapFn.current(t0.clientX, t0.clientY);
+          }
+        }
         return;
       }
 
@@ -371,35 +407,43 @@ export default function Lightbox({ photos, labels, index, onClose, onIndex, orig
     }
   };
 
-  // 拖动/捏合结束后浏览器还会补一个 click，吞掉。
-  // 单击延迟 220ms 执行关闭：这 220ms 内再来一下就算双击（放大到最大 / 缩回），不关闭灯箱
-  const onBoxClick = (e) => {
+  // 统一处理一次干净的点击（触摸由 touchend 直接调用，鼠标/键盘由 onClick 调用）：
+  // 135ms 内没有第二下 -> 立即收起；135ms 内再来一下 -> 双击放大 / 缩回。
+  const handleTap = (cx, cy) => {
     if (closingRef.current) return;
-    if (afterSwipe.current) {
-      afterSwipe.current = false;
-      clearTapTimer();
-      lastTapAt.current = 0;
-      return;
-    }
-    const now = Date.now();
-    const near = Math.hypot((e.clientX || 0) - tapPos.current.x, (e.clientY || 0) - tapPos.current.y) < 60;
+    const now = performance.now();
+    const near = Math.hypot(cx - tapPos.current.x, cy - tapPos.current.y) < 50;
     if (now - lastTapAt.current < DOUBLE_MS && near) {
       clearTapTimer();
       lastTapAt.current = 0;
       if (zoom.current.s > 1.01) settleBack();
-      else zoomToMax(e.clientX || window.innerWidth / 2, e.clientY || window.innerHeight / 2);
-      afterSwipe.current = true; // 吞掉紧接着补发的第三次合成事件
+      else zoomToMax(cx, cy);
       return;
     }
     clearTapTimer();
     lastTapAt.current = now;
-    tapPos.current = { x: e.clientX || 0, y: e.clientY || 0 };
+    tapPos.current = { x: cx, y: cy };
+    buzz(8); // 抬起瞬间给轻震确认，135ms 后自动进入收起动画
     tapTimer.current = setTimeout(() => {
       tapTimer.current = null;
       lastTapAt.current = 0;
       if (closingRef.current) return;
       requestClose();
     }, DOUBLE_MS);
+  };
+  tapFn.current = handleTap;
+
+  // 鼠标点击 / 键盘合成 click：若 600ms 内触摸 touchend 已处理过同一次轻点，忽略补发的 click，避免重复计时
+  const onBoxClick = (e) => {
+    if (closingRef.current) return;
+    if (Date.now() - lastTouchTapHandledAt.current < 600) return;
+    if (afterSwipe.current) {
+      afterSwipe.current = false;
+      clearTapTimer();
+      lastTapAt.current = 0;
+      return;
+    }
+    handleTap(e.clientX || window.innerWidth / 2, e.clientY || window.innerHeight / 2);
   };
 
   useEffect(() => {
