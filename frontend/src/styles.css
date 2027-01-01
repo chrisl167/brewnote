@@ -541,6 +541,23 @@ button.small { min-height: 40px; padding: 0 14px; }
 .g-set-sub { flex-wrap: wrap; gap: 7px; }
 .g-chip--sm { flex: 1 1 auto; min-width: 62px; padding: 8px 10px; font-size: 12px; }
 
+/* 语音播报控制：紧贴当前步骤文字下方，大按钮方便盲摸点按 */
+.g-voice-bar { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.g-voice-btn, .g-reread-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 46px; padding: 10px 18px; border-radius: 999px;
+  font-size: 14.5px; font-weight: 700; border: 1.5px solid rgba(232, 165, 92, 0.38);
+  background: rgba(255, 255, 255, 0.07); color: #FFE2C0;
+}
+.g-voice-btn.on { background: #E8A55C; border-color: #E8A55C; color: #2B1A0B; }
+.g-voice-btn:active, .g-reread-btn:active { transform: scale(0.97); opacity: 0.85; }
+.g-voice-btn:disabled, .g-reread-btn:disabled { opacity: 0.5; font-size: 12.5px; }
+.g-voice-dot { width: 8px; height: 8px; border-radius: 50%; background: #8FD3A6; display: inline-block; box-shadow: 0 0 0 3px rgba(143, 211, 166, 0.2); }
+@media (orientation: landscape) and (max-height: 640px) {
+  .g-voice-bar { justify-content: flex-start; margin-top: 10px; }
+  .g-voice-btn, .g-reread-btn { min-height: 40px; padding: 7px 14px; font-size: 13.5px; }
+}
+
 /* 配方 / 工具 分段切换 */
 .seg {
   display: flex; gap: 4px; margin: 10px 0 0;
@@ -688,8 +705,8 @@ button.small { min-height: 40px; padding: 0 14px; }
   box-shadow: 0 3px 8px rgba(43, 30, 22, 0.18); flex: none;
 }
 .brand-em { color: var(--accent); }
-
-/* 标题一体化微调：去方块底，图标与字标同排紧贴 */
-.brand { gap: 7px; letter-spacing: -0.03em; }
+
+/* 标题一体化微调：去方块底，图标与字标同排紧贴 */
+.brand { gap: 7px; letter-spacing: -0.03em; }
 .brand-mark { width: auto; height: auto; background: transparent; box-shadow: none; border-radius: 0; }
 .brand-mark svg { display: block; }

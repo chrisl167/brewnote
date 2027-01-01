@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { parsePourSteps, fmtClock, fmtShort } from '../utils/pour'
+import { buildStepSpeech, DONE_SPEECH } from '../utils/speech'
 
 // 提示音音色预设：每套给"换段 / 临末 3 秒 / 结束"三组音
 const PRESETS = {
@@ -16,7 +17,26 @@ const VIBE = {
   3: { step: 160, warn: 80, done: [200, 70, 200, 70, 300] },
 }
 
-// 冲煮引导：全屏 step-by-step + 同步计时器 + 换段提示音
+// 语音语速档位
+const VOICE_RATES = [
+  { v: 0.9, label: '慢一点 0.9×' },
+  { v: 1.05, label: '标准 1.05×' },
+  { v: 1.2, label: '快一点 1.2×' },
+]
+
+// 挑选系统中文音色（优先普通话 zh-CN）
+function pickChineseVoice(voices) {
+  if (!voices || !voices.length) return null
+  const zh = voices.filter((v) => /^zh[-_]/i.test(v.lang || ''))
+  if (!zh.length) return null
+  return (
+    zh.find((v) => /^zh[-_]CN/i.test(v.lang) && /Xiaoxiao|Yunxi|Ting|Huihui|Mei|Google|普通话/i.test(v.name)) ||
+    zh.find((v) => /^zh[-_]CN/i.test(v.lang)) ||
+    zh[0]
+  )
+}
+
+// 冲煮引导：全屏 step-by-step + 同步计时器 + 换段提示音 + 语音播报（可盲冲）
 export default function Guide({ recipe, onClose }) {
   const { steps, total } = useMemo(
     () => parsePourSteps(recipe.pour_steps, recipe.target_seconds),
@@ -34,17 +54,30 @@ export default function Guide({ recipe, onClose }) {
   const [preset, setPreset] = useState('double')
   const [vibe, setVibe] = useState(true)
   const [vibeLevel, setVibeLevel] = useState(2)
+  const [voice, setVoice] = useState(false) // 语音自动播报开关（独立于提示音）
+  const [voiceRate, setVoiceRate] = useState(1.05)
+  const [speaking, setSpeaking] = useState(false)
   const listRef = useRef(null)
+  const synthOK = typeof window !== 'undefined' && 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance !== 'undefined'
 
   const elapsedRef = useRef(0)
   const baseRef = useRef(0)
   const lastIdx = useRef(-1)
   const warnedIdx = useRef(-1)
   const doneFired = useRef(false)
+  const voiceRef = useRef(false)
+  const rateRef = useRef(1.05)
+  const zhVoiceRef = useRef(null)
+  const utterRef = useRef(null)
+  const seqRef = useRef(0) // 每次重置 +1，用来区分新一轮冲煮里的同名步骤
+  const lastSpeakKeyRef = useRef('')
+  const doneSpokenRef = useRef(false)
 
   useEffect(() => {
     elapsedRef.current = elapsed
   }, [elapsed])
+  useEffect(() => { voiceRef.current = voice }, [voice])
+  useEffect(() => { rateRef.current = voiceRate }, [voiceRate])
 
   // —— 提示音偏好：读一次，改了就存 ——
   useEffect(() => {
@@ -59,14 +92,31 @@ export default function Guide({ recipe, onClose }) {
       if (typeof d.vibe === 'boolean') setVibe(d.vibe)
       if ([1, 2, 3].includes(d.vibeLevel)) setVibeLevel(d.vibeLevel)
       if (typeof d.muted === 'boolean') setMuted(d.muted)
+      if (typeof d.voice === 'boolean') setVoice(d.voice)
+      if ([0.9, 1.05, 1.2].includes(d.voiceRate)) setVoiceRate(d.voiceRate)
     } catch { /* 忽略坏数据 */ }
   }, [])
 
   useEffect(() => {
     try {
-      localStorage.setItem('bn_guide_audio', JSON.stringify({ v: 2, vol, preset, vibe, vibeLevel, muted }))
+      localStorage.setItem('bn_guide_audio', JSON.stringify({ v: 2, vol, preset, vibe, vibeLevel, muted, voice, voiceRate }))
     } catch { /* 隐私模式下写不进去就算了 */ }
-  }, [vol, preset, vibe, vibeLevel, muted])
+  }, [vol, preset, vibe, vibeLevel, muted, voice, voiceRate])
+
+  // 预加载中文音色（部分手机首次 getVoices 为空，等 voiceschanged 或开口前再取一次）
+  useEffect(() => {
+    if (!synthOK) return undefined
+    const load = () => { zhVoiceRef.current = pickChineseVoice(window.speechSynthesis.getVoices?.() || []) }
+    load()
+    window.speechSynthesis.addEventListener?.('voiceschanged', load)
+    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', load)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // 退出页面时强制停止语音，防止「人走了它还在念」
+  useEffect(() => () => {
+    try { window.speechSynthesis?.cancel() } catch { /* noop */ }
+  }, [])
 
   // —— 计时 ——
   useEffect(() => {
@@ -123,6 +173,37 @@ export default function Guide({ recipe, onClose }) {
     buzz('step')
   }
 
+  // —— 语音播报（浏览器自带 speechSynthesis，免费、无需后端）——
+  function stopSpeak() {
+    if (!synthOK) return
+    try { window.speechSynthesis.cancel() } catch { /* noop */ }
+    setSpeaking(false)
+  }
+  function speakText(text) {
+    if (!synthOK || !text) return
+    const s = window.speechSynthesis
+    try {
+      s.cancel() // 清掉排队队列，防止上一段没念完导致语音越落越后
+      if (!zhVoiceRef.current) zhVoiceRef.current = pickChineseVoice(s.getVoices?.() || [])
+      const u = new window.SpeechSynthesisUtterance(text)
+      u.lang = zhVoiceRef.current?.lang || 'zh-CN'
+      if (zhVoiceRef.current) u.voice = zhVoiceRef.current
+      u.rate = rateRef.current
+      u.pitch = 1
+      u.volume = 1 // 语音给满音量，厨房/水流声里听得清；提示音音量仍由滑块管
+      utterRef.current = u // 持引用防浏览器 GC 回收 utterance 导致半路断句
+      u.onstart = () => { if (utterRef.current === u) setSpeaking(true) }
+      u.onend = () => { if (utterRef.current === u) setSpeaking(false) }
+      u.onerror = () => { if (utterRef.current === u) setSpeaking(false) }
+      s.speak(u)
+    } catch { setSpeaking(false) }
+  }
+  function speakStepNow(step, i) {
+    if (!step) return
+    lastSpeakKeyRef.current = `${seqRef.current}:${i}`
+    speakText(buildStepSpeech(step, i))
+  }
+
   const idx = steps.findIndex((s) => elapsed < s.end)
   const cur = idx === -1 ? null : steps[idx]
   const doneAll = elapsed >= total || idx === -1
@@ -149,10 +230,23 @@ export default function Guide({ recipe, onClose }) {
     const remain = cur.end - elapsed
     if (remain > 0 && remain <= 3 && warnedIdx.current !== idx) {
       warnedIdx.current = idx
-      if (!muted) cueWarn()
+      // 开语音时段末 3 秒不再「叮」一声打断话音，保留轻段首音即可
+      if (!muted && !(voiceRef.current && synthOK)) cueWarn()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tick, running])
+
+  // 计时自然走到下一段时自动播报（手动开始/跳步已在点击回调里播过并登记 key，不会重念）
+  useEffect(() => {
+    if (!running || !voiceRef.current || !cur || doneAll) return
+    const key = `${seqRef.current}:${idx}`
+    if (lastSpeakKeyRef.current === key) return
+    lastSpeakKeyRef.current = key
+    // 少于 4 秒的压缩片段（如冲前准备行）自动跳过朗读，避免和下一段抢话
+    if (cur.end - cur.start < 4) return
+    speakText(buildStepSpeech(cur, idx))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idx, running])
 
   // 结束
   useEffect(() => {
@@ -160,6 +254,10 @@ export default function Guide({ recipe, onClose }) {
     doneFired.current = true
     setRunning(false)
     if (!muted) cueDone()
+    if (voiceRef.current && !doneSpokenRef.current) {
+      doneSpokenRef.current = true
+      speakText(DONE_SPEECH)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doneAll])
 
@@ -193,19 +291,52 @@ export default function Guide({ recipe, onClose }) {
     }
   }
 
+  function handleClose() {
+    stopSpeak()
+    onClose?.()
+  }
+
+  function toggleVoice() {
+    const next = !voice
+    setVoice(next)
+    voiceRef.current = next
+    if (!next) { stopSpeak(); return }
+    // 打开语音立即给语音反馈，同时完成浏览器「点击解锁语音」
+    if (doneAll) speakText(DONE_SPEECH)
+    else if (cur && cur.end - cur.start < 4) speakText('语音播报已开')
+    else if (cur) speakStepNow(cur, idx)
+  }
+
+  function reread() {
+    if (doneAll) { speakText(DONE_SPEECH); return }
+    if (cur) speakStepNow(cur, idx)
+  }
+
   function toggle() {
     // 冲煮结束后主按钮显示「已结束」，点它直接关闭冲煮界面
     if (doneAll) {
+      stopSpeak()
       onClose?.()
       return
     }
     if (running) {
       baseRef.current = elapsedRef.current
       setRunning(false)
+      stopSpeak() // 暂停立刻停止语音
     } else {
       audio() // 必须由点击触发，解锁音频
       if (lastIdx.current === -1) lastIdx.current = idx
       setRunning(true)
+      // 在点击手势内同步发声，解锁手机 TTS 权限，恢复计时也会重读本段
+      if (voiceRef.current && cur) {
+        if (cur.end - cur.start < 4) {
+          // 当前只是极短过渡/准备槽（<4秒）：只播短词解锁语音，下一段到点自动念完整指令不被掐断
+          lastSpeakKeyRef.current = `${seqRef.current}:${idx}`
+          speakText('开始')
+        } else {
+          speakStepNow(cur, idx)
+        }
+      }
     }
   }
 
@@ -218,8 +349,11 @@ export default function Guide({ recipe, onClose }) {
     setElapsed(s.start)
     warnedIdx.current = -1
     lastIdx.current = i
+    doneSpokenRef.current = false
     setJumpKey((k) => k + 1)
     setRunning(false)
+    if (voiceRef.current) speakStepNow(s, i)
+    else stopSpeak()
   }
 
   function reset() {
@@ -228,6 +362,10 @@ export default function Guide({ recipe, onClose }) {
     warnedIdx.current = -1
     lastIdx.current = -1
     doneFired.current = false
+    doneSpokenRef.current = false
+    seqRef.current += 1
+    lastSpeakKeyRef.current = ''
+    stopSpeak()
     setJumpKey((k) => k + 1)
     setRunning(false)
   }
@@ -253,7 +391,7 @@ export default function Guide({ recipe, onClose }) {
           onClick={() => setShowSet(!showSet)}
           title="提示音设置"
         >{muted ? '🔇' : '🔔'}</button>
-        <button className="g-ico" onClick={onClose} title="退出">✕</button>
+        <button className="g-ico" onClick={handleClose} title="退出">✕</button>
       </div>
 
       {showSet && (
@@ -277,6 +415,25 @@ export default function Guide({ recipe, onClose }) {
                 onClick={() => { setPreset(k); preview(k) }}
               >{v.name}</button>
             ))}
+          </div>
+
+          <div className="g-set-row g-set-sub">
+            <span className="g-set-l">语速</span>
+            {VOICE_RATES.map((r) => (
+              <button
+                key={r.v}
+                type="button"
+                className={`g-chip g-chip--sm ${voiceRate === r.v ? 'on' : ''}`}
+                onClick={() => { setVoiceRate(r.v); rateRef.current = r.v; if (cur) speakStepNow(cur, idx) }}
+                disabled={!synthOK}
+              >{r.label}</button>
+            ))}
+            <button
+              type="button"
+              className="g-chip g-chip--sm"
+              onClick={() => { if (cur) speakStepNow(cur, idx); else speakText(DONE_SPEECH) }}
+              disabled={!synthOK}
+            >试听语音</button>
           </div>
 
           <div className="g-set-row g-set-sub">
@@ -317,6 +474,25 @@ export default function Guide({ recipe, onClose }) {
               <div className="g-stepno">第 {idx + 1} / {steps.length} 步 · {cur?.label}</div>
               <div className="g-text">{cur?.text}</div>
               {cur?.target ? <div className="g-target">注到 {cur.target}g</div> : null}
+              <div className="g-voice-bar">
+                <button
+                  type="button"
+                  className={`g-voice-btn ${voice && synthOK ? 'on' : ''}`}
+                  onClick={toggleVoice}
+                  disabled={!synthOK}
+                  title="开启后，计时中每到新一段自动语音朗读"
+                >
+                  {synthOK ? (voice ? '🔊 语音播报：开' : '🔈 语音播报：关') : '⚠ 当前浏览器不支持语音'}
+                  {speaking ? <i className="g-voice-dot" /> : null}
+                </button>
+                <button
+                  type="button"
+                  className="g-reread-btn"
+                  onClick={reread}
+                  disabled={!synthOK}
+                  title="手动重听当前步骤（语音开关关着也能点）"
+                >↻ 重读本段</button>
+              </div>
             </>
           )}
         </div>
