@@ -2,6 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { api, uploadPhoto, fmtSeconds } from '../api';
 import PhotoThumb from '../components/PhotoThumb';
 import Guide from '../components/Guide';
+import { matchRecipeTags, toggleTagSel, filterLabel } from '../utils/recipeFilter';
+
+function initialTags() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('bn_recipe_tags') || 'null');
+    if (raw && typeof raw === 'object') {
+      return { ice: !!raw.ice, hot: !!raw.hot, milk: !!raw.milk };
+    }
+  } catch { /* 忽略坏缓存 */ }
+  return { ice: false, hot: false, milk: false };
+}
 
 const blank = {
   name: '', bean_id: '', grind_setting: '', water_temp: '', dose_g: 15, water_g: 225,
@@ -13,6 +24,7 @@ export default function Recipes({ version }) {
   const [rows, setRows] = useState(null);
   const [beans, setBeans] = useState([]);
   const [view, setView] = useState('recipe');
+  const [tags, setTags] = useState(initialTags);
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(blank);
   const [err, setErr] = useState('');
@@ -90,6 +102,13 @@ export default function Recipes({ version }) {
   }
 
   const visible = rows ? rows.filter((r) => (r.category === 'tool') === (view === 'tool')) : [];
+  const isFiltering = view === 'recipe' && (tags.ice || tags.hot || tags.milk);
+  const shownList = isFiltering ? visible.filter((r) => matchRecipeTags(r, tags)) : visible;
+
+  function changeTags(next) {
+    setTags(next);
+    try { localStorage.setItem('bn_recipe_tags', JSON.stringify(next)); } catch { /* noop */ }
+  }
 
   // 把可见列表换序后，重排整张表：当前栏目的项按新顺序，另一栏目的项原样留在后面/前面
   function applyOrder(arr) {
@@ -100,6 +119,7 @@ export default function Recipes({ version }) {
   }
 
   function move(id, dir) {
+    if (isFiltering) return;
     const arr = [...visible];
     const i = arr.findIndex((r) => r.id === id);
     const j = i + dir;
@@ -109,6 +129,7 @@ export default function Recipes({ version }) {
   }
 
   function dropOn(targetId) {
+    if (isFiltering) return;
     const from = visible.findIndex((r) => r.id === dragId.current);
     const to = visible.findIndex((r) => r.id === targetId);
     dragId.current = null;
@@ -136,9 +157,25 @@ export default function Recipes({ version }) {
         </button>
       </div>
 
+      {view === 'recipe' && (
+        <div className="rf-bar">
+          <div className="rf-chips">
+            <button type="button" className={`rf-chip ${tags.ice ? 'on' : ''}`} onClick={() => changeTags(toggleTagSel(tags, 'ice'))}>冰</button>
+            <button type="button" className={`rf-chip ${tags.hot ? 'on' : ''}`} onClick={() => changeTags(toggleTagSel(tags, 'hot'))}>热</button>
+            <button type="button" className={`rf-chip ${tags.milk ? 'on' : ''}`} onClick={() => changeTags(toggleTagSel(tags, 'milk'))}>奶</button>
+            {isFiltering && (
+              <button type="button" className="rf-clear" onClick={() => changeTags({ ice: false, hot: false, milk: false })}>清除</button>
+            )}
+          </div>
+          {isFiltering && (
+            <div className="rf-summary">筛选：{filterLabel(tags)} · {shownList.length} 个（共 {visible.length} 个）</div>
+          )}
+        </div>
+      )}
+
       <div className="row between" style={{ marginTop: 8 }}>
         <h2 className="section" style={{ margin: '10px 4px 10px' }}>
-          {view === 'tool' ? '工具' : '配方库'} {rows ? `· ${visible.length}` : ''}
+          {view === 'tool' ? '工具' : '配方库'} {rows ? `· ${shownList.length}` : ''}
         </h2>
         <button className="small" onClick={() => { setF({ ...blank, category: view }); setOpen(!open); }}>
           {view === 'tool' ? '+ 加工具' : '+ 加配方'}
@@ -224,14 +261,16 @@ export default function Recipes({ version }) {
 
       {!rows ? (
         <p className="empty">加载中…</p>
-      ) : visible.length === 0 ? (
+      ) : shownList.length === 0 ? (
         <p className="empty">
           {view === 'tool'
             ? '还没有工具卡。风味查找、闻香训练这类看一次就够的东西放这里，不跟配方混在一起。'
-            : '还没有配方。把常冲的那套存下来，下次记一杯就能一键带入。'}
+            : isFiltering
+              ? <>这个标签组合暂时没有配方。<button type="button" className="rf-clear rf-clear--inline" onClick={() => changeTags({ ice: false, hot: false, milk: false })}>清除筛选</button></>
+              : '还没有配方。把常冲的那套存下来，下次记一杯就能一键带入。'}
         </p>
       ) : (
-        visible.map((r, i) => {
+        shownList.map((r, i) => {
           const isOpen = expanded.has(r.id);
           const peek = (r.notes || r.pour_steps || '').split('\n').map((x) => x.trim()).filter(Boolean)[0] || '';
           const sub = view === 'tool'
@@ -243,10 +282,10 @@ export default function Recipes({ version }) {
             <div
               className="card recipe-card"
               key={r.id}
-              draggable
-              onDragStart={() => { dragId.current = r.id; }}
+              draggable={!isFiltering}
+              onDragStart={() => { if (!isFiltering) dragId.current = r.id; }}
               onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => { e.preventDefault(); dropOn(r.id); }}
+              onDrop={(e) => { e.preventDefault(); if (!isFiltering) dropOn(r.id); }}
             >
               <div className="rc-compact" onClick={() => toggleOpen(r.id)}>
                 <div className="rc-main">
@@ -302,8 +341,12 @@ export default function Recipes({ version }) {
 
               {menuId === r.id && (
                 <div className="rc-menu">
-                  <button onClick={() => { move(r.id, -1); }} disabled={i === 0}>↑ 上移</button>
-                  <button onClick={() => { move(r.id, 1); }} disabled={i === visible.length - 1}>↓ 下移</button>
+                  {!isFiltering && (
+                    <>
+                      <button onClick={() => { move(r.id, -1); setMenuId(null); }} disabled={i === 0}>↑ 上移</button>
+                      <button onClick={() => { move(r.id, 1); setMenuId(null); }} disabled={i === shownList.length - 1}>↓ 下移</button>
+                    </>
+                  )}
                   <button onClick={() => {
                     setF({ ...r, bean_id: r.bean_id ?? '' });
                     setOpen(true); setMenuId(null);

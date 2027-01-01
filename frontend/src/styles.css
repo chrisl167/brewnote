@@ -574,6 +574,24 @@ button.small { min-height: 40px; padding: 0 14px; }
   box-shadow: 0 1px 3px rgba(90, 50, 20, 0.12);
 }
 
+/* 配方页「冰 / 热 / 奶」可叠加筛选条 */
+.rf-bar { margin-top: 8px; }
+.rf-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rf-chip {
+  min-width: 54px; padding: 7px 16px; border-radius: 999px;
+  font-size: 14px; font-weight: 700;
+  background: var(--card); color: var(--sub); border: 1px solid var(--line);
+}
+.rf-chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.rf-chip:active { opacity: 0.85; }
+.rf-clear {
+  padding: 6px 10px; font-size: 12.5px; font-weight: 600;
+  background: transparent; color: var(--sub); border: 0; text-decoration: underline;
+  text-underline-offset: 3px; box-shadow: none;
+}
+.rf-clear--inline { margin-left: 6px; }
+.rf-summary { margin: 7px 4px 0; font-size: 12px; color: var(--sub); }
+
 /* 主页双视图（图鉴 / 刻度）与右上角切换 */
 .header-right { display: flex; align-items: center; gap: 12px; }
 .logout-a { text-decoration: none; font-size: 12px; }
