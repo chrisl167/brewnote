@@ -36,6 +36,11 @@ function pickChineseVoice(voices) {
   )
 }
 
+// 语音默认开启：只有用户亲手点过开关（独立存 bn_guide_voice）才记住关/开；没点过一律默认开
+function initialVoiceOn() {
+  try { return localStorage.getItem('bn_guide_voice') !== '0' } catch { return true }
+}
+
 // 冲煮引导：全屏 step-by-step + 同步计时器 + 换段提示音 + 语音播报（可盲冲）
 export default function Guide({ recipe, onClose }) {
   const { steps, total } = useMemo(
@@ -54,7 +59,7 @@ export default function Guide({ recipe, onClose }) {
   const [preset, setPreset] = useState('double')
   const [vibe, setVibe] = useState(true)
   const [vibeLevel, setVibeLevel] = useState(2)
-  const [voice, setVoice] = useState(false) // 语音自动播报开关（独立于提示音）
+  const [voice, setVoice] = useState(initialVoiceOn) // 语音自动播报开关（默认开，独立记忆）
   const [voiceRate, setVoiceRate] = useState(1.05)
   const [speaking, setSpeaking] = useState(false)
   const listRef = useRef(null)
@@ -65,7 +70,7 @@ export default function Guide({ recipe, onClose }) {
   const lastIdx = useRef(-1)
   const warnedIdx = useRef(-1)
   const doneFired = useRef(false)
-  const voiceRef = useRef(false)
+  const voiceRef = useRef(voice)
   const rateRef = useRef(1.05)
   const zhVoiceRef = useRef(null)
   const utterRef = useRef(null)
@@ -92,16 +97,15 @@ export default function Guide({ recipe, onClose }) {
       if (typeof d.vibe === 'boolean') setVibe(d.vibe)
       if ([1, 2, 3].includes(d.vibeLevel)) setVibeLevel(d.vibeLevel)
       if (typeof d.muted === 'boolean') setMuted(d.muted)
-      if (typeof d.voice === 'boolean') setVoice(d.voice)
       if ([0.9, 1.05, 1.2].includes(d.voiceRate)) setVoiceRate(d.voiceRate)
     } catch { /* 忽略坏数据 */ }
   }, [])
 
   useEffect(() => {
     try {
-      localStorage.setItem('bn_guide_audio', JSON.stringify({ v: 2, vol, preset, vibe, vibeLevel, muted, voice, voiceRate }))
+      localStorage.setItem('bn_guide_audio', JSON.stringify({ v: 2, vol, preset, vibe, vibeLevel, muted, voiceRate }))
     } catch { /* 隐私模式下写不进去就算了 */ }
-  }, [vol, preset, vibe, vibeLevel, muted, voice, voiceRate])
+  }, [vol, preset, vibe, vibeLevel, muted, voiceRate])
 
   // 预加载中文音色（部分手机首次 getVoices 为空，等 voiceschanged 或开口前再取一次）
   useEffect(() => {
@@ -300,6 +304,7 @@ export default function Guide({ recipe, onClose }) {
     const next = !voice
     setVoice(next)
     voiceRef.current = next
+    try { localStorage.setItem('bn_guide_voice', next ? '1' : '0') } catch { /* noop */ }
     if (!next) { stopSpeak(); return }
     // 打开语音立即给语音反馈，同时完成浏览器「点击解锁语音」
     if (doneAll) speakText(DONE_SPEECH)
